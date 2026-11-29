@@ -5,6 +5,19 @@ en el móvil desde el navegador, como una app, y funciona sin cobertura con lo �
 
 ## Qué tiene
 
+**Novedades de la 1.3** (Hoy y Pesqueros): toca cualquier hora de «Próximas 24 horas» y se abre por dentro (nota y por qué, viento, mar, marea, agua, lluvia, presión y qué especies encajan; se pasa de hora con las flechas, la barra o deslizando); tarjeta **«Qué puede picar ahora»** con las especies de tu pesquero que encajan con la luz, el mar y la marea del momento; **«Hoy» a tu gusto** (ordenar y ocultar tarjetas). Ficha de pesquero nueva: satélite nítido con su nota, viento/mar/agua de ahora, **su parte** (24 h, mejores ratos y 7 días), especies en temporada, **tus capturas aquí** con tu récord, **notas propias** de cada sitio y **cara a cara** entre dos pesqueros (nota, mejor rato, viento, mar, agua, especies, tus capturas y distancia).
+
+**Novedades de la 1.2**: entrada con sonar y saludo con tu nombre; bienvenida la primera vez (pesquero, técnicas,
+nombre y cuenta); en «Hoy», «¿Salgo ahora?» (sal, espera a una hora o vete a otro pesquero, con el porqué), calendario
+de pesca de la semana hora a hora y tirar hacia abajo para actualizar; **tus marcas** (sitios secretos en el mapa, con
+su parte; la peña solo ve «marca secreta»); en el Diario, cabecera con tu temporada, calendario de días de pesca,
+«tus mejores condiciones» (marea, luna y viento con los que más te pican) y mapa de capturas; regla de tallas en la
+ficha de cada pez; ajustes con tu perfil arriba y pantalla de novedades.
+
+Y además: Pecedex con familias (progreso de cada una y filtro), «A por ellas este mes» (lo que aún no tienes y puedes sacar en tu pesquero), etiqueta «Nueva» y, en cada ficha, «¿Me la llevo?» (mueves el dedo con lo que mide tu pieza y te dice si llega a la talla), tus capturas de esa especie y un mapa de dónde pescarla con la nota de cada sitio. Checklist con el parte del día de la salida y cuenta atrás, progreso por categorías, editar nombre/fecha/pesquero, autocompletar, añadir plantillas enteras, duplicar, compartir por WhatsApp y confeti al terminarla. Pantalla de entrar/crear cuenta nueva (con fuerza de la contraseña) y todos los desplegables con una lista propia, con buscador en las largas.
+
+Diario y peña: ficha de cada captura con foto a toda anchura, récord personal o especie nueva, si pasaba de la talla, las condiciones de ese momento y el sitio en el mapa; **tarjeta para compartir** (imagen 1080 × 1350 hecha en el propio móvil con tu foto o la de la especie, talla, sitio, fecha y condiciones); buscar y ordenar el Diario (recientes, más grandes, por especie). En la peña, **reto de la semana** (cambia cada lunes: la pieza más grande, el que más saca, madrugadores…), **récords de la peña** por especie y **cara a cara** en el perfil de cada colega.
+
 - **Hoy**: el *índice de pesca TPTV* (0-10) del pesquero elegido, al estilo de la app Tiempo del iPhone. Mezcla viento
   (y si el sitio queda resguardado del Levante o del Poniente), oleaje, movimiento de marea, luz (alba y atardecer),
   periodos solunares, fase lunar y tendencia de la presión. Próximas 24 horas, mejor rato del día, viento, oleaje,
@@ -78,4 +91,4 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
 - **Normativa**: resumen orientativo. Manda siempre lo que publique el BOJA/BOE vigente, y en el Parque Natural del
   Estrecho comprueba la zonificación del Decreto 130/2024 antes de pescar en una zona nueva.
 - Cuando cambies algún archivo y lo subas, la app se actualiza sola al abrirla (a veces hace falta abrirla dos veces).
-  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v11` → `tptv-v12`).
+  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v15` → `tptv-v16`).
