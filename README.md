@@ -91,4 +91,4 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
 - **Normativa**: resumen orientativo. Manda siempre lo que publique el BOJA/BOE vigente, y en el Parque Natural del
   Estrecho comprueba la zonificación del Decreto 130/2024 antes de pescar en una zona nueva.
 - Cuando cambies algún archivo y lo subas, la app se actualiza sola al abrirla (a veces hace falta abrirla dos veces).
-  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v15` → `tptv-v16`).
+  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v16` → `tptv-v17`).

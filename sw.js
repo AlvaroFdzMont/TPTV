@@ -1,7 +1,7 @@
 // TPTV · funciona sin conexión con la última versión guardada.
 // Con internet se sirve siempre lo más nuevo; si la red tarda o no hay, la copia guardada.
 // Al cambiar archivos, sube el número para forzar la actualización.
-const CACHE = 'tptv-v15';
+const CACHE = 'tptv-v16';
 const TILES = 'tptv-mapa';
 const ASSETS = [
   './',
@@ -28,7 +28,8 @@ const NET_WAIT = 3500;
 const MAX_TILES = 500;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' = siempre del servidor, nunca la copia del navegador (GitHub Pages la guarda 10 min)
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
