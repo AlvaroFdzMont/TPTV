@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const D = window.TPTV;
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -297,11 +297,14 @@ const F_HOURLY = 'temperature_2m,apparent_temperature,precipitation_probability,
 const F_DAILY = 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant';
 const M_HOURLY = 'wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,sea_surface_temperature,sea_level_height_msl,ocean_current_velocity,ocean_current_direction';
 async function fetchMarine(sp) {
+  // Con tabla de mareas propia (js/mareas.js) no hace falta pedir el nivel del mar a Open-Meteo
+  const tide = !(window.Mareas && Mareas.portFor(sp));
+  const hourly = tide ? M_HOURLY : M_HOURLY.replace(',sea_level_height_msl', '');
   for (const mult of [1, 2.5, 5]) {
     const sea = seaPoint(sp, mult);
     try {
-      const m = await getJSON(`${API_M}?latitude=${sea.lat}&longitude=${sea.lon}&timezone=Europe%2FMadrid&past_days=1&forecast_days=7&hourly=${M_HOURLY}`);
-      const ok = m.hourly && (m.hourly.wave_height || []).some((v) => v != null) && (m.hourly.sea_level_height_msl || []).some((v) => v != null);
+      const m = await getJSON(`${API_M}?latitude=${sea.lat}&longitude=${sea.lon}&timezone=Europe%2FMadrid&past_days=1&forecast_days=7&hourly=${hourly}`);
+      const ok = m.hourly && (m.hourly.wave_height || []).some((v) => v != null) && (!tide || (m.hourly.sea_level_height_msl || []).some((v) => v != null));
       if (ok) return m;
     } catch (e) { /* prueba más lejos */ }
   }
@@ -952,15 +955,33 @@ function skyFor(ctx) {
   const d = ctx.dayBy[dayKey()];
   const code = ctx.H.weather_code[i] || 0;
   const h = 3600e3;
-  let sky;
-  if (d && Math.abs(t - d.sr) < h) sky = ['#34407a', '#b4668c', '#f2a98a', '#ffd2a1'];
-  else if (d && Math.abs(t - d.ss) < h * 1.1) sky = ['#26285e', '#7e4b8b', '#e2787c', '#f7b27a'];
-  else if (d && (t < d.sr || t > d.ss)) sky = ['#070c1f', '#111d3d', '#1d2f5a', '#2a4373'];
-  else if (code >= 95) sky = ['#20242e', '#323a4a', '#4a5568', '#606c80'];
-  else if (code >= 51) sky = ['#3a4859', '#52637a', '#6f8399', '#8ea1b6'];
-  else if (code === 3 || code === 45 || code === 48) sky = ['#4f6175', '#6f8299', '#93a5b9', '#b3c2d1'];
-  else sky = ['#1765c8', '#3c8be0', '#6aade9', '#9fcdf1'];
-  return { bg: `linear-gradient(180deg, ${sky[0]} 0%, ${sky[1]} 32%, ${sky[2]} 70%, ${sky[3]} 100%)`, orb: sky[3], top: sky[0] };
+  // Cielo (4 tonos, de arriba al horizonte) y mar (3 tonos, de la superficie al fondo)
+  let sky, sea;
+  if (d && Math.abs(t - d.sr) < h) { sky = ['#34407a', '#b4668c', '#f2a98a', '#ffd2a1']; sea = ['#3b3f7a', '#1a2350', '#0a1030']; }
+  else if (d && Math.abs(t - d.ss) < h * 1.1) { sky = ['#26285e', '#7e4b8b', '#e2787c', '#f7b27a']; sea = ['#3a2f6a', '#191d48', '#090c26']; }
+  else if (d && (t < d.sr || t > d.ss)) { sky = ['#070c1f', '#111d3d', '#1d2f5a', '#2a4373']; sea = ['#0f1d3c', '#08122a', '#030814']; }
+  else if (code >= 95) { sky = ['#20242e', '#323a4a', '#4a5568', '#606c80']; sea = ['#2a3140', '#171c27', '#0b0e15']; }
+  else if (code >= 51) { sky = ['#3a4859', '#52637a', '#6f8399', '#8ea1b6']; sea = ['#2e3d50', '#1a2533', '#0c131c']; }
+  else if (code === 3 || code === 45 || code === 48) { sky = ['#4f6175', '#6f8299', '#93a5b9', '#b3c2d1']; sea = ['#38506a', '#1e3046', '#0d1826']; }
+  else { sky = ['#1462c2', '#3586dc', '#69abe8', '#a3d0f2']; sea = ['#0d5c9c', '#073a68', '#03182f']; }
+  // Hoy: el cielo llega hasta el horizonte (--hz, bajo la cabecera) y debajo empieza el mar, que se oscurece al bajar
+  const hoy = `linear-gradient(180deg, ${sky[0]} 0px, ${sky[1]} calc(var(--hz, 440px) * .5), ${sky[2]} calc(var(--hz, 440px) - 60px), ${sky[3]} var(--hz, 440px), ${sea[0]} calc(var(--hz, 440px) + 1px), ${sea[1]} calc(var(--hz, 440px) + 700px), ${sea[2]} calc(var(--hz, 440px) + 1700px), ${sea[2]} 100%)`;
+  // Páginas de detalle: el mismo cielo arriba y mar oscuro abajo, para que el texto se lea bien
+  return { bg: `linear-gradient(180deg, ${sky[0]} 0%, ${sky[1]} 26%, ${sea[0]} 58%, ${sea[1]} 82%, ${sea[2]} 100%)`, hoy, orb: sky[3], top: sky[0], sea };
+}
+// Altura del horizonte de Hoy: justo bajo la cabecera (cambia cuando llega «¿Salgo ahora?» o gira la pantalla)
+function setHorizon(v) {
+  const hero = $('.hero', v);
+  if (hero) v.style.setProperty('--hz', Math.round(hero.offsetTop + hero.offsetHeight + 6) + 'px');
+}
+// Fondo de Hoy: brillo del sol en el horizonte, su reflejo y, bajo el agua, rayos de luz y motas que suben
+function seaFxHTML(sky) {
+  const motes = Array.from({ length: 14 }, (_, k) => {
+    const r = (n) => ((Math.sin(k * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1;
+    return `<i style="left:${(4 + r(1) * 92).toFixed(1)}%;top:${(60 + r(2) * 1500).toFixed(0)}px;--d:${(7 + r(3) * 7).toFixed(1)}s;--w:${(-r(4) * 12).toFixed(1)}s;--s:${(1.6 + r(5) * 2.4).toFixed(1)}px"></i>`;
+  }).join('');
+  return `<div class="sea-fx" aria-hidden="true"><div class="sfx-sun" style="--c:${sky.orb}"></div><div class="sfx-glint" style="--c:${sky.orb}"></div>
+    <div class="sfx-deep"><div class="sfx-rays"><i></i><i></i><i></i><i></i><i></i></div><div class="sfx-motes">${motes}</div></div></div>`;
 }
 // Ajustes y perfil: un solo oyente para la cabecera de todas las pantallas
 document.addEventListener('click', (e) => {
@@ -1005,9 +1026,11 @@ async function renderHoy(force) {
   const html = hoyHTML(ctx);
   const sky = skyFor(ctx);
   v.style.setProperty('--sky', sky.bg);
-  state.sky0 = sky.top; document.body.style.setProperty('--sky0', sky.top); setBars();
+  v.style.setProperty('--hoybg', sky.hoy);
+  state.sky0 = sky.top; document.body.style.setProperty('--sky0', sky.top); document.body.style.setProperty('--sea2', sky.sea[2]); setBars();
   const st = v.scrollTop;
   v.innerHTML = html;
+  setHorizon(v);
   v.scrollTop = st;
   // La nota cuenta hasta su valor al aparecer
   const scEl = $('.hero .score', v);
@@ -1019,7 +1042,7 @@ async function renderHoy(force) {
   bindHoy(v);
   animateHoy(v);
   v.dataset.done = sp.id;
-  loadAllNow(force).then(() => { const r = $('#reco', v); if (r) r.innerHTML = recoHTML(ctx); const dc = $('#decide', v); if (dc) dc.outerHTML = decideHTML(ctx); if (state.tab === 'spots') renderSpots(); }).catch(() => { const r = $('#reco', v); if (r) r.innerHTML = '<div class="foot">Sin conexión para comparar pesqueros.</div>'; });
+  loadAllNow(force).then(() => { const r = $('#reco', v); if (r) r.innerHTML = recoHTML(ctx); const dc = $('#decide', v); if (dc) { dc.outerHTML = decideHTML(ctx); setHorizon(v); } if (state.tab === 'spots') renderSpots(); }).catch(() => { const r = $('#reco', v); if (r) r.innerHTML = '<div class="foot">Sin conexión para comparar pesqueros.</div>'; });
 }
 function hoyHTML(ctx) {
   const sp = ctx.sp, i = ctx.now, H = ctx.H, M = ctx.M;
@@ -1043,9 +1066,6 @@ function hoyHTML(ctx) {
   // Horas
   const win24 = Array.from({ length: 25 }, (_, k) => i + k).filter((k) => k < ctx.keys.length);
   const topThr = Math.max(...win24.map((k) => ctx.scores[k].s)) - 0.5;
-  const bestToday = (today.best || []).filter((b) => b.to > new Date());
-  const nb = nextBest(ctx);
-  const bestTxt = nb ? `Mejor rato hoy: <b>${fmtHM(nb.from)}–${fmtHM(nb.to)}</b> (${n1(nb.max)})` : bestToday.length ? `Mejor rato hoy: <b>${fmtHM(bestToday[0].from)}–${fmtHM(bestToday[0].to)}</b> (${n1(bestToday[0].max)})` : (() => { const tm = ctx.days.find((d) => d.key > dayKey()); return tm && tm.best[0] ? `Mañana, mejor de <b>${fmtHM(tm.best[0].from)} a ${fmtHM(tm.best[0].to)}</b> (${n1(tm.best[0].max)})` : ''; })();
   // Viento
   const sheltered = wtNow && sp.abrigo && sp.abrigo.includes(wtNow);
   const exposed = wtNow && sp.abrigo && sp.abrigo.length && !sp.abrigo.includes(wtNow);
@@ -1084,35 +1104,26 @@ function hoyHTML(ctx) {
     ['fullmoon', 'Fase lunar', `${phaseN} (${n0(ill.fraction * 100)} %)`, sc.fx.moon],
     ['gauge', 'Presión', prTxt, sc.fx.pres],
   ];
-  // Días
-  const futureDays = ctx.days.filter((d) => d.key >= dayKey()).slice(0, 7);
-  const dayRows = futureDays.map((d) => {
-    const di = dayInfo(d.key);
-    const b = d.best[0];
-    return `<button class="day" data-day="${d.key}" style="width:100%;text-align:left;color:#fff"><span class="dname">${di.rel || di.wd}</span><span class="dem">${wx(d.code).e}</span><span class="range"><i style="left:0;width:${d.max * 10}%;background:linear-gradient(90deg, ${scoreColor(d.max - 2.5)}, ${scoreColor(d.max)})"></i></span><span class="dsc">${b ? `<small>${fmtHM(b.from).slice(0, 2)}–${fmtHM(b.to).slice(0, 2)}h</small>` : ''}${n1(d.max)}</span></button>`;
-  }).join('');
   const install = !standalone && Date.now() - (S.installHidden || 0) > 5 * 864e5
     ? `<div class="install-banner"><img src="icons/apple-touch-icon.png" alt=""><div class="grow" style="flex:1"><div class="t">Instala TPTV en el móvil</div><div class="s">${isIOS ? 'Pulsa Compartir y «Añadir a pantalla de inicio»' : 'Ábrela como una app, a pantalla completa'}</div></div>${isIOS ? '' : '<button class="btn small" data-act="install">Instalar</button>'}<button class="x" data-act="hide-install" aria-label="Ocultar">${ic('x', 'sm')}</button></div>` : '';
 
   return `
-  <div class="sky-fx"><div class="orb" style="--c:${skyFor(ctx).orb};left:-120px;top:-60px"></div><div class="orb" style="--c:#ffffff;right:-160px;top:120px;opacity:.12"></div>
-  <svg class="wave-deco" viewBox="0 0 800 120" preserveAspectRatio="none"><path d="M0 60 Q 100 20 200 60 T 400 60 T 600 60 T 800 60 T 1000 60 T 1200 60 T 1400 60 T 1600 60 V120 H0Z" fill="#fff"/><path d="M0 80 Q 100 50 200 80 T 400 80 T 600 80 T 800 80 T 1000 80 T 1200 80 T 1400 80 T 1600 80 V120 H0Z" fill="#fff"/></svg></div>
+  ${seaFxHTML(skyFor(ctx))}
   <div class="hoy-top"><div class="brand"><img class="logo" src="icons/icon.svg" alt=""><div>TPTV<small>Te pesco TV</small></div></div>${topActs()}</div>
   <div class="hero">
     <div class="hello">${greeting()}${firstName() ? ', ' + esc(firstName()) : ''}</div>
     <button class="place" data-act="pick-spot">${esc(sp.nombre)}${ic('down')}</button>
     <div class="muni">${sp.mine ? 'Mi marca · ' : ''}${esc(sp.municipio)} · ${esc(D.zonas[sp.mar] || '')}</div>
     <div class="score">${n1(sc.s)}<small>/10</small></div>
-    <div class="verdict">${verdict(sc.s)}</div>
     <div class="hpills">${hpill('wind', `${esc(windName(dir))} ${n0(spd)} km/h`)}${wave != null ? hpill('wave', `${n1(wave)} m`) : ''}${ts ? hpill('tide', esc(ts.t)) : ''}</div>
-    ${bestTxt ? `<div class="hbest">${gl('star', 'in')}<span>${bestTxt}</span></div>` : ''}
+    ${decideHTML(ctx)}
     <div class="updated">Índice de pesca TPTV · ${ctx.stale ? 'Sin conexión, datos de ' : 'Actualizado '}${agoText(ctx.t)}</div>
   </div>
   ${install}
   ${alerts.map(([k, t]) => `<div class="alert-glass ${k === 'o' ? 'warn' : ''}">${ic('warn')}<span>${esc(t)}</span></div>`).join('')}
   <div class="wgrid">
     ${hoyCards({
-      decide: decideHTML(ctx),
+      cond: condHTMLHoy({ spd, dir, gust, wave, sst, cur, curDir, pr, prTxt, w, temp: H.temperature_2m[i], today, ill, phaseN }),
       h24: `<div class="wcard full"><h3 class="line">${ic('clock')} Próximas 24 horas<span class="h3-hint">toca una hora</span></h3>${hours24HTML(ctx, win24, topThr)}</div>`,
       semana: weekGridHTML(ctx),
       pesca: todayFishHTML(ctx),
@@ -1128,7 +1139,6 @@ function hoyHTML(ctx) {
       porque: `<div class="wcard full"><h3 class="line">${ic('info')} Por qué este ${n1(sc.s)}</h3><div class="factors">${FX.map(([e, n, d, f]) => `<div class="fx"><span class="em">${gl(e)}</span><div><div class="n">${n}</div><div class="d">${esc(d)}</div></div><span class="meter"><i style="width:${f * 100}%;background:${scoreColor(f * 10)}"></i></span></div>`).join('')}</div></div>`,
       windguru: `<div class="wcard full"><h3>${ic('wind')} Windguru</h3><div class="foot" style="margin:2px 0 12px">Su previsión para ${esc(WG_NAMES[wgFor(sp)] || 'la zona')}, al lado de la nuestra.</div><div class="glass-actions"><button class="gbtn solid" data-act="wg">Ver Windguru</button><a class="gbtn" href="https://www.windguru.cz/${wgFor(sp)}" target="_blank" rel="noopener">Abrir web</a></div></div>`,
       reco: `<div class="wcard full"><h3 class="line">${ic('pin')} Con este viento, mejor en…</h3><div class="reco" id="reco">${allNow ? recoHTML(ctx) : '<div class="foot">Comparando pesqueros…</div>'}</div></div>`,
-      dias: `<div class="wcard full days"><h3 class="line">${ic('cal')} Próximos 7 días</h3>${dayRows}</div>`,
       plan: `<div class="wcard full"><h3>${ic('users')} Plan con los colegas</h3><div style="font-size:16px;font-weight:600;margin-bottom:4px">¿Quedada?</div><div class="foot" style="margin-bottom:12px">Manda el mejor rato al grupo.</div><div class="glass-actions"><button class="gbtn solid" data-act="plan">${ic('share', 'sm')} Compartir plan</button><button class="gbtn" data-act="kit">${ic('bag', 'sm')} Checklist</button></div></div>`,
     })}
     <button class="hoy-edit" data-act="custom">${ic('sliders', 'sm')} Personalizar «Hoy»</button>
@@ -1137,6 +1147,21 @@ function hoyHTML(ctx) {
 }
 // Pastilla de cristal del hero de Hoy
 const hpill = (g, txt) => `<span class="hpill">${gl(g, 'in')}<span>${txt}</span></span>`;
+// Condiciones: los ocho datos del momento en una sola tarjeta; cada casilla abre su página
+function condHTMLHoy(o) {
+  const t = (det, g, k, v, s) => `<button class="ctile" data-det="${det}"><span class="ct-k">${ic(g, 'xs')}${k}</span><b>${v}</b><small class="ell">${s}</small></button>`;
+  const short = (s) => esc(String(s || '').split(':')[0]);
+  return `<div class="wcard full wcond"><h3 class="line">${ic('gauge')} Condiciones<span class="h3-hint">toca para ver más</span></h3><div class="cgrid">
+    ${t('viento', 'wind', 'Viento', `${n0(o.spd)}<small> km/h</small>`, `${esc(windName(o.dir))} · rachas ${n0(o.gust)}`)}
+    ${t('oleaje', 'wave', 'Oleaje', o.wave != null ? `${n1(o.wave)}<small> m</small>` : '—', o.wave != null ? esc(seaState(o.wave)) : 'Sin dato')}
+    ${t('agua', 'temp', 'Agua', o.sst != null ? `${n0(o.sst)}°` : '—', o.sst != null ? short(o.sst < 14 ? 'Fría' : o.sst < 17 ? 'Fresca' : o.sst < 21 ? 'Templada' : o.sst < 24 ? 'Cálida' : 'Muy cálida') : 'Sin dato')}
+    ${t('tiempo', 'sun', 'Tiempo', `${n0(o.temp)}°`, esc(o.w.t))}
+    ${t('presion', 'gauge', 'Presión', o.pr != null ? `${n0(o.pr)}<small> hPa</small>` : '—', short(o.prTxt))}
+    ${t('corriente', 'current', 'Corriente', o.cur != null ? `${n1(o.cur)}<small> km/h</small>` : '—', o.cur != null ? 'Hacia el ' + sect(o.curDir) : 'Sin dato')}
+    ${t('sol', 'sunrise', 'Sol', fmtHM(o.today.sr), `Se pone a las ${fmtHM(o.today.ss)}`)}
+    ${t('luna', 'moon', 'Luna', `${n0(o.ill.fraction * 100)}<small> %</small>`, esc(o.phaseN))}
+  </div></div>`;
+}
 function recoHTML(ctx) {
   if (!allNow) return '';
   const list = D.spots.map((s) => ({ s, q: quickScore(s, allNow.list[s.id], ctx) })).filter((x) => x.q != null).sort((a, b) => b.q - a.q).slice(0, 4);
@@ -3002,7 +3027,7 @@ async function renderPena(box, soft) {
   const yScroll = $('#v-diario').scrollTop;
   box.innerHTML = `
     <div class="pcard" style="--acc:${esc(L.accent)}"><div class="pc-cv">${coverHTML(L)}</div>
-      <button class="pc-me" data-pn="me"><span class="pf-ring fr-${frameOK(L.frame, rk.lvl) ? L.frame : 'arco'}">${avatarHTML(PROFILE.avatar || PROFILE.name ? PROFILE : { name: Pena.username }, Pena.uid, 'big')}</span><span class="pc-who"><b class="ell">@${esc(Pena.username)}</b><span>Nivel ${rk.lvl} · ${esc(rk.name)}</span></span></button>
+      <button class="pc-me" data-pn="me"><span class="pf-ring fr-acc">${avatarHTML(PROFILE.avatar || PROFILE.name ? PROFILE : { name: Pena.username }, Pena.uid, 'big')}</span><span class="pc-who"><b class="ell">@${esc(Pena.username)}</b><span>Nivel ${rk.lvl} · ${esc(rk.name)}</span></span></button>
       <div class="pc-stats"><div><b>${people.length - 1}</b><span>${people.length === 2 ? 'colega' : 'colegas'}</span></div><div><b>${people.reduce((a, p) => a + p.catches.reduce((x, c) => x + (c.n || 1), 0), 0)}</b><span>piezas</span></div><div><b>${new Set(people.flatMap((p) => p.catches.map((c) => c.sp))).size}</b><span>especies</span></div></div>
       <div class="pc-acts"><button class="btn small" data-pn="share">${ic('share', 'sm')} Invitar</button><button class="btn small gray bell-btn" data-pn="inbox">${ic('bell', 'sm')} Avisos<b class="bell-b" ${unread() ? '' : 'hidden'}>${unread()}</b></button></div></div>
     ${pushOff() && !LS.get('push.later', 0) ? `<div class="push-cta"><span class="pc-ic">${ic('bell')}</span><div class="grow"><b>Que no se te escape nada</b><span>Activa los avisos y te enteras al momento de cada solicitud.</span></div><button class="btn small" data-pn="push">Activar</button><button class="nbtn" data-pn="later" aria-label="Ahora no">${ic('x', 'sm')}</button></div>` : ''}
@@ -3118,11 +3143,7 @@ function coverHTML(L) {
   return `<div class="cv cv-${c.id}" style="background:${c.bg}"><svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${(SCENES[c.id] || SCENES.mar)()}</svg></div>`;
 }
 const ACCENTS = ['#0A84FF', '#30B0C7', '#34C759', '#FFB000', '#FF9500', '#FF375F', '#AF52DE', '#8E8E93'];
-// Marcos del avatar: unos libres y otros se desbloquean con el nivel (rango)
-const FRAMES = [
-  { id: 'none', n: 'Sin marco', lvl: 1 }, { id: 'arco', n: 'Arcoíris', lvl: 1 }, { id: 'ola', n: 'Ola', lvl: 1 }, { id: 'coral', n: 'Coral', lvl: 1 },
-  { id: 'neon', n: 'Neón', lvl: 2 }, { id: 'oro', n: 'Oro', lvl: 3 }, { id: 'escamas', n: 'Escamas', lvl: 4 }, { id: 'leyenda', n: 'Leyenda', lvl: 5 },
-];
+// 1.4: sin marcos ni títulos; el aro del avatar va siempre del color elegido
 const TECNICAS = ['Surfcasting', 'Spinning', 'Rockfishing', 'Corcheo', 'Eging', 'LRF', 'Jigging', 'Fondo', 'Curricán'];
 let PROFILE = Object.assign({ name: '', bio: '', avatar: '', theme: 'mar', fav: '', tec: '', showcase: [] }, LS.get('profile', {}));
 // Perfiles antiguos: el tema pasa a ser la portada y la técnica, la primera de la lista
@@ -3263,7 +3284,6 @@ function countUp(root) {
     requestAnimationFrame(tick);
   });
 }
-const frameOK = (id, lvl) => { const f = FRAMES.find((x) => x.id === id); return !!f && lvl >= f.lvl; };
 const pinMini = (x) => `<span class="pin-b" title="${esc(x.b.n)}">${badgeArt(x)}</span>`;
 function profileHTML(p, { own, uid, username, catchesList, dexCount, friendsN = 0 }) {
   const cl = catchesList || [];
@@ -3278,8 +3298,6 @@ function profileHTML(p, { own, uid, username, catchesList, dexCount, friendsN = 
   const bd = badgesOf(cl, friendsN);
   const won = bd.filter((x) => x.t).length;
   const pins = (L.pins || []).map((id) => bd.find((x) => x.b.id === id && x.t)).filter(Boolean).slice(0, 3);
-  const titleB = L.title ? bd.find((x) => x.b.id === L.title && x.t) : null;
-  const frame = frameOK(L.frame, rk.lvl) ? L.frame : 'arco';
   const target = L.target ? fishById(L.target) : null;
   const top = (() => { const m = {}; cl.forEach((c) => { m[c.sp] = (m[c.sp] || 0) + (c.n || 1); }); const k = Object.keys(m).sort((a, b) => m[b] - m[a])[0]; return k ? fishById(k) : null; })();
   // Primero las ganadas (las de más nivel), luego las que están más cerca
@@ -3288,9 +3306,9 @@ function profileHTML(p, { own, uid, username, catchesList, dexCount, friendsN = 
   const stat = (g, v, l, cnt) => `<div><span class="ps-ic">${gl(g)}</span><b ${cnt ? `data-cnt="${cnt}"` : ''}>${v}</b><span>${l}</span></div>`;
   return `<div class="pf" style="--acc:${esc(L.accent)}">
     <div class="pf-cover">${coverHTML(L)}<div class="pf-rank"><span>Nivel ${rk.lvl}</span>${esc(rk.name)}</div>${own && username ? `<button class="pf-share" data-pf="share" aria-label="Compartir perfil">${ic('share', 'sm')}</button>` : ''}</div>
-    <div class="pf-head"><div class="pf-ring fr-${frame}">${avatarHTML(p, uid, 'xl')}<span class="pf-lvl">${rk.lvl}</span></div>${own ? `<button class="btn small pf-edit" data-pf="edit">${ic('edit', 'sm')} Editar perfil</button>` : ''}</div>
+    <div class="pf-head"><div class="pf-ring fr-acc">${avatarHTML(p, uid, 'xl')}<span class="pf-lvl">${rk.lvl}</span></div>${own ? `<button class="btn small pf-edit" data-pf="edit">${ic('edit', 'sm')} Editar perfil</button>` : ''}</div>
     <div class="pf-name"><span class="ell">${esc(p.name || username || 'Pescador')}</span>${pins.length ? `<span class="pf-pins">${pins.map(pinMini).join('')}</span>` : ''}</div>
-    <div class="pf-user">${username ? `@${esc(username)}<i>·</i>` : ''}<span class="pf-title">${esc(titleB ? titleB.b.n : rk.name)}</span></div>
+    <div class="pf-user">${username ? `@${esc(username)}<i>·</i>` : ''}<span class="pf-title">${esc(rk.name)}</span></div>
     ${p.bio ? `<div class="pf-bio">${esc(p.bio)}</div>` : own ? '<div class="pf-bio muted">Cuéntale algo a la peña en «Editar perfil».</div>' : ''}
     <div class="pf-chips">${fav ? `<span class="chip">${tipoIc(fav, 'xs')} ${esc(fav.nombre)}</span>` : ''}${L.tecs.map((t) => `<span class="chip">${ic('hook', 'xs')} ${esc(t)}</span>`).join('')}${target ? `<span class="chip acc">${gl('star', 'in')} Busca: ${esc(target.nombre)}</span>` : top ? `<span class="chip">${gl('fish', 'in')} Más pescado: ${esc(top.nombre)}</span>` : ''}</div>
     <div class="pf-stats4">${stat('fish', piezas, 'Piezas', piezas)}${stat('trophy', `${dexCount}<small>/${D.species.length}</small>`, 'Pecedex')}${stat('star', big ? `${big.cm}<small> cm</small>` : '—', 'Récord', 0)}${stat('cal', dias, 'Días', dias)}</div>
@@ -3371,7 +3389,7 @@ function openBadges(cl, { own, friendsN, name, refresh }) {
 function openBadge(id, cl, { own, friendsN, refresh }) {
   const x = badgesOf(cl, friendsN).find((y) => y.b.id === id);
   if (!x) return;
-  const pinned = (PROFILE.pins || []).includes(id), titled = PROFILE.title === id;
+  const pinned = (PROFILE.pins || []).includes(id);
   const ladder = x.max > 1 ? x.b.g.map((g, k) => `<div class="bl-step ${x.t > k ? 'on' : ''}"><span class="bl-dot m${k + 1}"></span><span class="grow">${BG.TIER[k + 1]}</span><b>${fmtV(x.b, g)} ${esc(x.b.u)}</b>${x.t > k ? `<span class="bl-ok">${ic('check', 'xs')}</span>` : ''}</div>`).join('') : '';
   openSheet({
     title: x.b.n,
@@ -3379,18 +3397,15 @@ function openBadge(id, cl, { own, friendsN, refresh }) {
       ${x.next ? `<div class="bdet-p"><div class="bprog big"><i style="width:${(x.p * 100).toFixed(1)}%"></i></div><span>${fmtV(x.b, x.v)} de ${fmtV(x.b, x.next)} ${esc(x.b.u)}${x.t && x.max > 1 ? ` para ${BG.TIER[x.t + 1]}` : ''}</span></div>` : ''}</div>
       ${ladder ? `<div class="sec-h">Niveles</div><div class="group bladder">${ladder}</div>` : ''}
       ${own && x.t ? `<div class="group icons" style="margin-top:16px">
-        <button class="cell" data-bo="pin"><span class="ibox" style="background:var(--orange)">${ic('star')}</span><span class="t grow">${pinned ? 'Quitar de destacadas' : 'Destacar en mi perfil'}</span>${pinned ? `<span style="color:var(--tint)">${ic('check')}</span>` : ''}</button>
-        <button class="cell" data-bo="title"><span class="ibox" style="background:var(--indigo)">${ic('edit')}</span><span class="t grow">${titled ? 'Quitar como título' : 'Usar como título'}</span>${titled ? `<span style="color:var(--tint)">${ic('check')}</span>` : ''}</button></div>` : ''}`,
+        <button class="cell" data-bo="pin"><span class="ibox" style="background:var(--orange)">${ic('star')}</span><span class="t grow">${pinned ? 'Quitar de destacadas' : 'Destacar en mi perfil'}</span>${pinned ? `<span style="color:var(--tint)">${ic('check')}</span>` : ''}</button></div>` : ''}`,
     onOpen: (el) => {
       el.addEventListener('click', (e) => {
         const b = e.target.closest('[data-bo]');
         if (!b) return;
-        if (b.dataset.bo === 'pin') {
-          const p = (PROFILE.pins || []).filter((y) => y !== id);
-          if (!pinned) { if (p.length >= 3) p.shift(); p.push(id); }
-          PROFILE.pins = p;
-          toast(pinned ? 'Quitada de destacadas' : 'Destacada en tu perfil', 'star');
-        } else { PROFILE.title = titled ? '' : id; toast(titled ? 'Título quitado' : `Ahora eres «${x.b.n}»`, 'star'); }
+        const p = (PROFILE.pins || []).filter((y) => y !== id);
+        if (!pinned) { if (p.length >= 3) p.shift(); p.push(id); }
+        PROFILE.pins = p;
+        toast(pinned ? 'Quitada de destacadas' : 'Destacada en tu perfil', 'star');
         saveProfile(); closeSheet(); if (refresh) refresh();
       });
     },
@@ -3404,12 +3419,10 @@ function openEditProfile(done) {
   const bd = badgesOf(mine, friendsAccepted());
   const earned = bd.filter((x) => x.t);
   const uid = window.Pena && Pena.uid;
-  if (!frameOK(d.frame, rk.lvl)) d.frame = 'arco';
   const preview = () => {
-    const tb = d.title ? earned.find((x) => x.b.id === d.title) : null;
     const pins = d.pins.map((id) => earned.find((x) => x.b.id === id)).filter(Boolean);
-    return `<div class="ep-prev" style="--acc:${esc(d.accent)}"><div class="ep-cv">${coverHTML(d)}</div><div class="ep-row"><div class="pf-ring fr-${d.frame}">${avatarHTML(d, uid, 'big')}</div>
-      <div class="ep-who"><b class="ell">${esc(d.name || S.yo || 'Tu nombre')}</b><span class="ell">${esc(tb ? tb.b.n : rk.name)}</span></div><div class="ep-pins">${pins.map(pinMini).join('')}</div></div></div>`;
+    return `<div class="ep-prev" style="--acc:${esc(d.accent)}"><div class="ep-cv">${coverHTML(d)}</div><div class="ep-row"><div class="pf-ring fr-acc">${avatarHTML(d, uid, 'big')}</div>
+      <div class="ep-who"><b class="ell">${esc(d.name || S.yo || 'Tu nombre')}</b><span class="ell">Nivel ${rk.lvl} · ${esc(rk.name)}</span></div><div class="ep-pins">${pins.map(pinMini).join('')}</div></div></div>`;
   };
   const species = [...D.species].filter((f) => !f.prohibida).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   openSheet({
@@ -3428,11 +3441,6 @@ function openEditProfile(done) {
         <button class="ep-cvb ${d.cover === 'foto' ? 'on' : ''}" data-cv="foto"><span class="ep-cvt">${d.coverImg ? coverHTML({ cover: 'foto', coverImg: d.coverImg }) : `<span class="ep-cvup">${ic('camera')}</span>`}</span><span class="ep-cvn">Tu foto</span></button></div>
       <div class="sec-h">Color</div>
       <div class="ep-accents">${ACCENTS.map((a) => `<button class="ep-acc ${d.accent === a ? 'on' : ''}" data-acc="${a}" style="--c:${a}" aria-label="Color"></button>`).join('')}</div>
-      <div class="sec-h">Marco <span class="more" style="text-transform:none">Nivel ${rk.lvl} · ${esc(rk.name)}</span></div>
-      <div class="ep-frames">${FRAMES.map((f) => { const ok = rk.lvl >= f.lvl; return `<button class="ep-fr ${d.frame === f.id ? 'on' : ''} ${ok ? '' : 'lock'}" data-fr="${f.id}" ${ok ? '' : `data-need="${f.lvl}"`}><span class="pf-ring fr-${f.id}">${avatarHTML(d, uid, 'big')}</span><span class="ep-frn">${ok ? esc(f.n) : `${ic('x', 'xs')} Nivel ${f.lvl}`}</span></button>`; }).join('')}</div>
-      <div class="sec-h">Título</div>
-      <div class="chips ep-titles" style="flex-wrap:wrap;overflow:visible"><button class="chip ${!d.title ? 'on' : ''}" data-ti="">${esc(rk.name)}</button>${earned.map((x) => `<button class="chip ${d.title === x.b.id ? 'on' : ''}" data-ti="${x.b.id}">${esc(x.b.n)}</button>`).join('')}</div>
-      ${earned.length ? '' : '<div class="sec-f">Cada insignia que ganes te da un título nuevo.</div>'}
       <div class="sec-h">Insignias destacadas <span class="more" style="text-transform:none">hasta 3</span></div>
       ${earned.length ? `<div class="ep-pinsel">${earned.map((x) => `<button class="ep-pb ${d.pins.includes(x.b.id) ? 'on' : ''}" data-pin="${x.b.id}">${badgeArt(x)}<span>${esc(x.b.n)}</span><i>${ic('check', 'xs')}</i></button>`).join('')}</div>` : '<div class="sec-f">Aún no tienes insignias. La primera llega con tu primera captura.</div>'}
       <div class="sec-h">Tu pesca</div>
@@ -3447,7 +3455,7 @@ function openEditProfile(done) {
       $('[data-act="left"]', el).onclick = () => closeSheet();
       $('#ep-name', el).addEventListener('input', (e) => { d.name = e.target.value.trim(); prev(); });
       el.addEventListener('click', async (e) => {
-        const t = e.target.closest('[data-cv],[data-acc],[data-fr],[data-ti],[data-pin],[data-tec],[data-ep]');
+        const t = e.target.closest('[data-cv],[data-acc],[data-pin],[data-tec],[data-ep]');
         if (!t) return;
         haptic();
         if (t.dataset.cv) {
@@ -3460,11 +3468,6 @@ function openEditProfile(done) {
           $$('.ep-cvb', el).forEach((x) => x.classList.toggle('on', x === t));
         }
         if (t.dataset.acc) { d.accent = t.dataset.acc; $$('.ep-acc', el).forEach((x) => x.classList.toggle('on', x === t)); }
-        if (t.dataset.fr) {
-          if (t.dataset.need) { toast(`Se desbloquea en el nivel ${t.dataset.need}`, 'info'); return; }
-          d.frame = t.dataset.fr; $$('.ep-fr', el).forEach((x) => x.classList.toggle('on', x === t));
-        }
-        if (t.dataset.ti != null && t.matches('[data-ti]')) { d.title = t.dataset.ti; $$('[data-ti]', el).forEach((x) => x.classList.toggle('on', x === t)); }
         if (t.dataset.pin) {
           const id = t.dataset.pin;
           if (d.pins.includes(id)) d.pins = d.pins.filter((x) => x !== id);
@@ -4050,7 +4053,7 @@ function openSettings() {
   openSheet({
     title: 'Ajustes',
     body: `<div class="stitle">Ajustes</div>
-    <button class="set-me" data-a="perfil" style="--acc:${esc(lookOf(PROFILE).accent)}"><span class="pf-ring fr-${frameOK(lookOf(PROFILE).frame, rankOf(catches.filter((c) => (c.who || S.yo) === S.yo)).lvl) ? lookOf(PROFILE).frame : 'arco'}">${avatarHTML(PROFILE, window.Pena && Pena.uid, 'big')}</span><span class="grow"><b>${esc(PROFILE.name || (S.yo !== 'Yo' ? S.yo : '') || 'Tu perfil')}</b><small>${window.Pena && Pena.loggedIn ? '@' + esc(Pena.username) + ' · ' : ''}Nivel ${rankOf(catches.filter((c) => (c.who || S.yo) === S.yo)).lvl} · ${esc(rankOf(catches.filter((c) => (c.who || S.yo) === S.yo)).name)}</small></span>${chev}</button>
+    <button class="set-me" data-a="perfil" style="--acc:${esc(lookOf(PROFILE).accent)}"><span class="pf-ring fr-acc">${avatarHTML(PROFILE, window.Pena && Pena.uid, 'big')}</span><span class="grow"><b>${esc(PROFILE.name || (S.yo !== 'Yo' ? S.yo : '') || 'Tu perfil')}</b><small>${window.Pena && Pena.loggedIn ? '@' + esc(Pena.username) + ' · ' : ''}Nivel ${rankOf(catches.filter((c) => (c.who || S.yo) === S.yo)).lvl} · ${esc(rankOf(catches.filter((c) => (c.who || S.yo) === S.yo)).name)}</small></span>${chev}</button>
     <div class="sec-h">Pesca</div>
     <div class="group icons">
       <button class="cell" data-a="spot"><span class="ibox" style="background:var(--tint)">${ic('pin')}</span><span class="t grow">Mi pesquero</span><span class="v ell" style="max-width:150px">${esc(sp.nombre)}</span>${chev}</button>
@@ -4169,7 +4172,8 @@ function decideHTML(ctx) {
   const fx = Object.entries(ctx.scores[i].fx);
   const pros = fx.filter(([, v]) => v >= 0.8).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([x]) => FX_N[x]);
   const cons = fx.filter(([, v]) => v < 0.55).sort((a, b) => a[1] - b[1]).slice(0, 2).map(([x]) => FX_N[x]);
-  return `<div class="wcard full decide d-${k}" id="decide"><div class="dc-top"><span class="dc-ic">${gl(g)}</span><div class="dc-txt"><div class="dc-k">¿Salgo ahora?</div><div class="dc-t">${esc(t)}</div><div class="dc-s">${esc(sub)}</div></div></div>
+  // Va dentro de la cabecera de Hoy: la respuesta sustituye al veredicto y al «mejor rato»
+  return `<div class="hdec d-${k}" id="decide"><div class="hd-t">${esc(t)}</div><div class="hd-s">${esc(sub)}</div>
     ${pros.length || cons.length ? `<div class="dc-tags">${pros.map((p) => `<span class="up">${ic('check', 'xs')} ${cap(p)}</span>`).join('')}${cons.map((c) => `<span class="dn">${ic('x', 'xs')} ${cap(c)}</span>`).join('')}</div>` : ''}
     <div class="glass-actions">${act || `<button class="gbtn solid" data-day="${today.key}">Ver el día</button>`}<button class="gbtn" data-act="plan">${ic('share', 'sm')} Avisar a la peña</button></div></div>`;
 }
@@ -4194,7 +4198,11 @@ function weekGridHTML(ctx) {
     return `<button class="wk-row" data-day="${d.key}" aria-label="${esc(dayName(d.key))}"><span class="wk-d">${esc(short(d.key))}</span>${cells.map((c) => `<i class="${c.h === bh ? 'b' : ''}${c.i === ctx.now ? ' n' : ''}" style="background:${c.s == null ? 'transparent' : scoreColor(c.s)};opacity:${c.s == null ? 0 : c.past ? 0.14 : (0.22 + 0.78 * clamp((c.s - lo) / (hi - lo), 0, 1)).toFixed(2)}"></i>`).join('')}<span class="wk-v" style="color:${scoreColor(d.max)}">${n1(d.max)}</span></button>`;
   }).join('');
   const axis = `<div class="wk-ax"><span></span>${[6, 9, 12, 15, 18, 21].map((h) => `<b style="grid-column:${h - H0 + 2}">${h}h</b>`).join('')}</div>`;
-  return `<div class="wcard full"><h3 class="line">${ic('cal')} Calendario de pesca</h3><div class="wk">${axis}${rows}</div><div class="foot">Cada casilla es una hora; cuanto más intensa, mejor. El recuadro marca la mejor de cada día.</div></div>`;
+  // El mejor rato de la semana (lo que antes daba la tarjeta de los 7 días)
+  const bd = futureDays(ctx).filter((d) => d.best && d.best[0]).sort((a, b) => b.best[0].max - a.best[0].max)[0];
+  const bdi = bd ? dayInfo(bd.key) : null;
+  const bestTxt = bd ? `Lo mejor: <b>${esc(bdi.rel ? bdi.rel.toLowerCase() : 'el ' + bdi.wdl)}, de ${fmtHM(bd.best[0].from)} a ${fmtHM(bd.best[0].to)}</b> (${n1(bd.best[0].max)}).` : '';
+  return `<div class="wcard full"><h3 class="line">${ic('cal')} Próximos 7 días<span class="h3-hint">toca un día</span></h3><div class="wk">${axis}${rows}</div><div class="foot">${bestTxt} Cuanto más intensa la casilla, mejor esa hora.</div></div>`;
 }
 
 /* ---------- Tirar hacia abajo para actualizar el parte ---------- */
@@ -4413,6 +4421,8 @@ function openOnboarding() {
 
 /* ---------- Novedades de esta versión ---------- */
 const NEWS = [
+  ['sun', '«Hoy» más claro', '¿Salgo ahora? arriba del todo, los datos del momento en «Condiciones» y una sola semana. Lo demás, en «Personalizar».'],
+  ['wave', 'Del cielo al mar', 'El fondo de «Hoy» baja del cielo al agua mientras lees. Logo y entrada nuevos, más rápidos.'],
   ['tide', 'Mareas de verdad', 'Horas, alturas y coeficiente como en tablademareas.com, del puerto más cercano a tu pesquero.'],
   ['clock', 'Cada hora por dentro', 'Toca una hora en «Próximas 24 horas»: por qué esa nota, viento, mar, marea y qué especies encajan.'],
   ['fish', 'Qué puede picar ahora', 'Las especies de tu pesquero que encajan con la luz, el mar y la marea de este momento.'],
@@ -4686,21 +4696,24 @@ function openHourSheet(k) {
   });
 }
 // Tarjetas de Hoy: el orden y cuáles se ven los elige cada uno
-const HOY_CARDS = [['decide', '¿Salgo ahora?'], ['h24', 'Próximas 24 horas'], ['semana', 'Calendario de pesca'], ['pesca', 'Qué puede picar'], ['viento', 'Viento'], ['oleaje', 'Oleaje'], ['marea', 'Marea'], ['agua', 'Agua'], ['luna', 'Luna'], ['sol', 'Sol'], ['tiempo', 'Tiempo'], ['presion', 'Presión'], ['corriente', 'Corriente'], ['porque', 'Por qué esta nota'], ['windguru', 'Windguru'], ['reco', 'Mejor con este viento'], ['dias', 'Próximos 7 días'], ['plan', 'Plan con los colegas']];
-const HOY_IC = { decide: 'today', h24: 'clock', semana: 'cal', pesca: 'fish', viento: 'wind', oleaje: 'wave', marea: 'tide', agua: 'temp', luna: 'moon', sol: 'sunrise', tiempo: 'sun', presion: 'gauge', corriente: 'current', porque: 'info', windguru: 'wind', reco: 'pin', dias: 'cal', plan: 'users' };
+// 1.4: «¿Salgo ahora?» va en la cabecera, los 7 días en el calendario y los datos sueltos en «Condiciones».
+// Las tarjetas grandes de cada dato siguen en «Personalizar», ocultas al empezar.
+const HOY_CARDS = [['h24', 'Próximas 24 horas'], ['marea', 'Marea'], ['cond', 'Condiciones'], ['pesca', 'Qué puede picar'], ['semana', 'Próximos 7 días'], ['viento', 'Viento'], ['oleaje', 'Oleaje'], ['agua', 'Agua'], ['luna', 'Luna'], ['sol', 'Sol'], ['tiempo', 'Tiempo'], ['presion', 'Presión'], ['corriente', 'Corriente'], ['porque', 'Por qué esta nota'], ['windguru', 'Windguru'], ['reco', 'Mejor con este viento'], ['plan', 'Plan con los colegas']];
+const HOY_HID0 = ['viento', 'oleaje', 'agua', 'luna', 'sol', 'tiempo', 'presion', 'corriente', 'porque', 'windguru', 'reco', 'plan'];
+const HOY_IC = { h24: 'clock', semana: 'cal', pesca: 'fish', cond: 'gauge', viento: 'wind', oleaje: 'wave', marea: 'tide', agua: 'temp', luna: 'moon', sol: 'sunrise', tiempo: 'sun', presion: 'gauge', corriente: 'current', porque: 'info', windguru: 'wind', reco: 'pin', plan: 'users' };
 function hoyOrder() {
-  const all = HOY_CARDS.map((c) => c[0]), saved = LS.get('hoyOrder', null);
+  const all = HOY_CARDS.map((c) => c[0]), saved = LS.get('hoyOrder2', null);
   if (!Array.isArray(saved)) return all;
   const o = saved.filter((k) => all.includes(k));
   all.forEach((k, i) => { if (!o.includes(k)) o.splice(Math.min(i, o.length), 0, k); });
   return o;
 }
 function hoyCards(m) {
-  const hid = LS.get('hoyHidden', []);
+  const hid = LS.get('hoyHidden2', HOY_HID0);
   return hoyOrder().filter((k) => !hid.includes(k)).map((k) => m[k] || '').join('');
 }
 function openHoyCustom() {
-  let order = hoyOrder(), hid = LS.get('hoyHidden', []), dirty = false;
+  let order = hoyOrder(), hid = LS.get('hoyHidden2', HOY_HID0), dirty = false;
   const name = Object.fromEntries(HOY_CARDS);
   const list = () => order.map((k, i) => `<div class="cell hc-row ${hid.includes(k) ? 'off' : ''}" data-k="${k}"><span class="hc-ic">${ic(HOY_IC[k] || 'info', 'sm')}</span><span class="t grow">${esc(name[k])}</span><button class="hc-mv" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">${ic('down', 'sm')}</button><button class="hc-mv dn" data-mv="1" ${i === order.length - 1 ? 'disabled' : ''} aria-label="Bajar">${ic('down', 'sm')}</button><button class="hc-sw ${hid.includes(k) ? '' : 'on'}" data-sw="1" role="switch" aria-checked="${!hid.includes(k)}" aria-label="Mostrar ${esc(name[k])}"><i></i></button></div>`).join('');
   openSheet({
@@ -4710,7 +4723,7 @@ function openHoyCustom() {
       const paint = () => { $('#hcl', el).innerHTML = list(); };
       el.addEventListener('click', (e) => {
         if (e.target.closest('[data-act="right"]')) { closeSheet(); return; }
-        if (e.target.closest('[data-hreset]')) { order = HOY_CARDS.map((c) => c[0]); hid = []; dirty = true; haptic(); paint(); return; }
+        if (e.target.closest('[data-hreset]')) { order = HOY_CARDS.map((c) => c[0]); hid = [...HOY_HID0]; dirty = true; haptic(); paint(); return; }
         const row = e.target.closest('.hc-row'); if (!row) return;
         const k = row.dataset.k, i = order.indexOf(k);
         const mv = e.target.closest('[data-mv]');
@@ -4718,7 +4731,7 @@ function openHoyCustom() {
         if (e.target.closest('[data-sw]')) { hid = hid.includes(k) ? hid.filter((x) => x !== k) : [...hid, k]; dirty = true; haptic(); paint(); }
       });
     },
-    onClose: () => { if (!dirty) return; LS.set('hoyOrder', order); LS.set('hoyHidden', hid); delete $('#v-hoy').dataset.done; renderHoy(); toast('«Hoy» a tu gusto', 'check'); },
+    onClose: () => { if (!dirty) return; LS.set('hoyOrder2', order); LS.set('hoyHidden2', hid); delete $('#v-hoy').dataset.done; renderHoy(); toast('«Hoy» a tu gusto', 'check'); },
   });
 }
 
@@ -4909,22 +4922,35 @@ const AUTO = 10 * 60e3;
 const autoRefresh = () => { if (document.visibilityState === 'visible' && state.ctx && Date.now() - state.ctx.t > AUTO) renderHoy(true); };
 document.addEventListener('visibilitychange', autoRefresh);
 setInterval(autoRefresh, 60e3);
-// Entrada: el icono aparece con un pulso de sonar, debajo el nombre, y el icono se abre hacia la app.
-// Breve (≈1,8 s), solo transform y opacidad, una vez por arranque, se salta con un toque. Mientras, el parte carga.
+// Fondo de Hoy: lo de bajo el agua se mueve más despacio que la página (sensación de profundidad); solo transform
+(() => {
+  const v = $('#v-hoy');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || /[?&]noanim/.test(location.search)) return;
+  let raf = 0;
+  v.addEventListener('scroll', () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; const d = $('.sfx-deep', v); if (d) d.style.transform = `translate3d(0, ${(v.scrollTop * 0.32).toFixed(1)}px, 0)`; });
+  }, { passive: true });
+  addEventListener('resize', () => setHorizon(v));
+})();
+// Entrada (1.4): el logo se monta solo —sale el sol, salta el pez, aparece el reflejo— y la app asoma detrás.
+// ≈1,2 s, solo transform y opacidad, una vez por arranque, se salta con un toque. Mientras, el parte carga.
 let introEnd = 0;
 (() => {
   const q = new URLSearchParams(location.search);
   if (q.has('noanim') || q.has('nointro') || sessionStorage.getItem('tptv.intro')) return;
   sessionStorage.setItem('tptv.intro', '1');
   const still = (matchMedia('(prefers-reduced-motion: reduce)').matches || /[?&]noanim/.test(location.search));
-  const T = still ? 500 : 1650;
-  introEnd = Date.now() + T + 550;
+  const T = still ? 400 : 1250;
+  introEnd = Date.now() + T + 380;
   const el = document.createElement('div');
   el.id = 'intro';
-  el.className = 'v2' + (still ? ' still' : '');
-  // Sonar: barrido que recorre el fondo, ecos de peces que aparecen a su paso, pulsos y saludo con tu nombre
-  const blips = [[58, -70], [-84, 22], [76, 58], [-40, -96], [104, -8], [-12, 92]].map(([x, y], k) => `<b class="i3-blip" style="--x:${x}px;--y:${y}px;--d:${(0.32 + k * 0.16).toFixed(2)}s"></b>`).join('');
-  el.innerHTML = `<div class="i2-bg"></div><div class="i2-stage"><div class="i3-sonar"><i class="i3-grid"></i><i class="i3-sweep"></i>${blips}</div><i class="i2-ring"></i><i class="i2-ring r2"></i><i class="i2-glow"></i><img class="i2-icon" src="icons/icon-512.png" alt=""></div><div class="i2-tag">Te pesco TV</div><div class="i3-hello">${esc(greeting())}${firstName() ? ', ' + esc(firstName()) : ''}</div>`;
+  el.className = 'v4' + (still ? ' still' : '');
+  el.innerHTML = `<div class="i4-logo"><svg viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="i4s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD98A"/><stop offset="1" stop-color="#FF7A5C"/></linearGradient><clipPath id="i4h"><rect width="512" height="304"/></clipPath></defs>
+    <g clip-path="url(#i4h)"><circle class="i4-sun" cx="256" cy="262" r="150" fill="url(#i4s)"/></g>
+    <g fill="#FF9E6B"><rect class="i4-r" x="150" y="330" width="212" height="15" rx="7.5"/><rect class="i4-r" x="190" y="364" width="132" height="13" rx="6.5" opacity=".65"/><rect class="i4-r" x="230" y="395" width="52" height="11" rx="5.5" opacity=".4"/></g>
+    <g class="i4-fish"><g transform="translate(258 202) rotate(-20) scale(.9)"><path fill="#0A2240" d="M112 0 C 84 -42 14 -60 -46 -36 C -66 -28 -80 -16 -90 -7 L -138 -48 Q -116 -20 -106 0 Q -116 20 -138 48 L -90 7 C -80 16 -66 28 -46 36 C 14 60 84 42 112 0 Z"/><circle cx="74" cy="-8" r="7.5" fill="#FFC27A"/></g></g>
+  </svg></div><div class="i4-name">TPTV</div><div class="i4-tag">${esc(greeting())}${firstName() ? ', ' + esc(firstName()) : ''}</div>`;
   document.body.appendChild(el);
   document.body.classList.add('intro-on');
   const end = () => {
@@ -4932,7 +4958,7 @@ let introEnd = 0;
     el.classList.add('out');
     document.body.classList.remove('intro-on');
     document.body.classList.add('intro-reveal');
-    setTimeout(() => { el.remove(); document.body.classList.remove('intro-reveal'); }, 650);
+    setTimeout(() => { el.remove(); document.body.classList.remove('intro-reveal'); }, 420);
   };
   el.addEventListener('pointerdown', end);
   setTimeout(end, q.has('introhold') ? 864e5 : T);
