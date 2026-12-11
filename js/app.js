@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const D = window.TPTV;
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,7 +17,14 @@ const nf0 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 const n1 = (v) => (v == null || isNaN(v) ? '—' : nf1.format(v));
 const n2 = (v) => (v == null || isNaN(v) ? '—' : nf2.format(v));
 const n0 = (v) => (v == null || isNaN(v) ? '—' : nf0.format(v));
-const th = (ctx, v) => n2(Math.max(0, v - ctx.base)) + ' m'; // altura sobre la bajamar más baja de la semana
+// Altura de marea: con tabla (js/mareas.js), sobre el nivel medio del mar, como tablademareas.com; si no, sobre la bajamar más baja de la semana
+const th = (ctx, v, dec) => {
+  if (!ctx.port) return n2(Math.max(0, v - ctx.base)) + ' m';
+  const r = dec === 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
+  return (dec === 1 ? n1(r || 0) : n2(r || 0)) + ' m';
+};
+// Vivas / medias / muertas: por el coeficiente si hay tabla; si no, por la fase lunar
+const tideKindAt = (t) => (window.Mareas ? Mareas.kind(Mareas.coef(+t)) : Astro.tideKind(Astro.moonIllumination(new Date(+t)).phase));
 const haptic = () => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(8); } catch (e) { /* nada */ } };
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -352,6 +359,7 @@ function tideExtremes(T, lv) {
   return out;
 }
 function levelAt(ctx, t) {
+  if (ctx.port) return Mareas.level(ctx.port, t);
   const T = ctx.T, lv = ctx.lvl;
   for (let i = 0; i < T.length - 1; i++) {
     if (t >= T[i] && t < T[i + 1]) {
@@ -457,9 +465,17 @@ function buildCtx(data, sp) {
       M[name] = keys.map((k) => { const j = idx.get(k); return j == null ? null : m.hourly[name][j]; });
     }
   }
-  const lvl = M.sea_level_height_msl || keys.map(() => null);
+  // Marea: la de la tabla del puerto más cercano (js/mareas.js); el modelo de Open-Meteo solo si no hay tabla
+  const port = window.Mareas ? Mareas.portFor(sp) : null;
+  let lvl, ext;
+  if (port) {
+    lvl = T.map((t) => Mareas.level(port, t));
+    ext = Mareas.extremes(port, T[0].getTime() - 3 * 3600e3, T[T.length - 1].getTime() + 4 * 3600e3);
+  } else {
+    lvl = M.sea_level_height_msl || keys.map(() => null);
+    ext = lvl.some((v) => v != null) ? tideExtremes(T, lvl) : [];
+  }
   const hasTide = lvl.some((v) => v != null);
-  const ext = hasTide ? tideExtremes(T, lvl) : [];
   const days = f.daily.time.map((k, di) => {
     const mid = fromLocal(k + 'T00:00');
     return {
@@ -483,7 +499,7 @@ function buildCtx(data, sp) {
     if (d.moon.set) sol.push({ t: d.moon.set, k: 'min', n: 'Se pone' });
   });
   const rate = keys.map((_, i) => (lvl[i + 1] != null && lvl[i - 1] != null ? (lvl[i + 1] - lvl[i - 1]) / 2 : null));
-  const ctx = { sp, f, m, H, M, keys, T, lvl, hasTide, ext, days, dayBy, sol, rate, t: data.t, stale: !!data.stale };
+  const ctx = { sp, f, m, H, M, keys, T, lvl, hasTide, ext, days, dayBy, sol, rate, port, t: data.t, stale: !!data.stale };
   ctx.maxRate = Math.max(0.01, ...rate.filter((v) => v != null).map(Math.abs));
   ctx.base = hasTide ? Math.min(...lvl.filter((v) => v != null)) : 0;
   ctx.scores = keys.map((_, i) => scoreAt(ctx, i));
@@ -516,10 +532,16 @@ function bestWindows(ctx, key, from = 5, to = 23) {
   return wins.slice(0, 3).map((w) => ({ ...w, from: ctx.T[w.start], to: new Date(ctx.T[w.end].getTime() + 3600e3) }));
 }
 function tideState(ctx, i) {
-  const r = ctx.rate[i];
+  // La hora en curso se mira al minuto; las demás, a su hora en punto
+  const t = i === ctx.now && ctx.keys[i] === localKey() ? new Date() : ctx.T[i];
+  const r = ctx.port ? Mareas.rate(ctx.port, t) : ctx.rate[i];
   if (r == null) return null;
-  const next = ctx.ext.find((e) => e.t > ctx.T[i]);
-  if (Math.abs(r) < ctx.maxRate * 0.18) return { t: next && next.type === 'lo' ? 'Repunte de pleamar' : 'Repunte de bajamar', up: r > 0, next };
+  const next = ctx.ext.find((e) => e.t > t);
+  let prev = null;
+  for (const e of ctx.ext) { if (e.t <= t) prev = e; else break; }
+  // El repunte es el del extremo que tienes más cerca, antes o después
+  const near = prev && (!next || t - prev.t < next.t - t) ? prev : next;
+  if (Math.abs(r) < ctx.maxRate * 0.18) return { t: near && near.type === 'hi' ? 'Repunte de pleamar' : 'Repunte de bajamar', up: r > 0, next };
   return { t: r > 0 ? 'Subiendo' : 'Bajando', up: r > 0, next };
 }
 function quickScore(sp, nowItem, ctx) {
@@ -1041,7 +1063,7 @@ function hoyHTML(ctx) {
   // Luna
   const ill = Astro.moonIllumination(new Date());
   const phaseN = Astro.phaseName(ill.phase);
-  const tk = Astro.tideKind(ill.phase);
+  const tk = tideKindAt(Date.now());
   const solToday = ctx.sol.filter((e) => dayKey(e.t) === today.key).sort((a, b) => a.t - b.t);
   const maj = solToday.filter((e) => e.k === 'maj').map((e) => fmtHM(e.t)).join(' · ');
   // Sol
@@ -1111,7 +1133,7 @@ function hoyHTML(ctx) {
     })}
     <button class="hoy-edit" data-act="custom">${ic('sliders', 'sm')} Personalizar «Hoy»</button>
   </div>
-  <div class="disclaimer">Índice orientativo. Previsión de Open-Meteo (ECMWF, DWD, Météo-France). La marea es un modelo: no sirve para navegar.<br><a href="https://www.aemet.es/es/eltiempo/prediccion/avisos" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Avisos oficiales de AEMET</a> · <a href="https://www.puertos.es/es-es/oceanografia/Paginas/portus.aspx" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Mareas oficiales</a></div>`;
+  <div class="disclaimer">Índice orientativo. Previsión de Open-Meteo (ECMWF, DWD, Météo-France). Mareas como en tablademareas.com: no sirven para navegar.<br><a href="https://www.aemet.es/es/eltiempo/prediccion/avisos" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Avisos oficiales de AEMET</a> · <a href="https://www.puertos.es/es-es/oceanografia/Paginas/portus.aspx" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Mareas oficiales</a></div>`;
 }
 // Pastilla de cristal del hero de Hoy
 const hpill = (g, txt) => `<span class="hpill">${gl(g, 'in')}<span>${txt}</span></span>`;
@@ -1202,7 +1224,7 @@ function renderDay(b, ctx, key) {
   // Marea
   const ext = d.ext || [];
   const lv = vals(ctx.lvl), amp = lv.length ? Math.max(...lv) - Math.min(...lv) : null;
-  const ill = d.ill, tk = Astro.tideKind(ill.phase);
+  const ill = d.ill, tk = tideKindAt(d.mid);
   // Sol y luna
   const len = (d.ss - d.sr) / 60000;
   const w = (t, m) => new Date(t.getTime() + m * 60000);
@@ -1242,7 +1264,7 @@ function renderDay(b, ctx, key) {
       <div class="dd-chips"><span>${gl('sunrise', 'in')} ${fmtHM(d.sr)}</span><span>${gl('fullmoon', 'in')} ${n0(ill.fraction * 100)} %</span>${sst != null ? `<span>${gl('temp', 'in')} agua ${n0(sst)}°</span>` : ''}<span>${gl('rain', 'in')} ${d.rain || 0} %</span></div></div>
     ${al.map(([k, t]) => `<div class="alert-glass ${k === 'o' ? 'warn' : ''}">${ic('warn')}<span>${esc(t)}</span></div>`).join('')}
     ${dcard('Índice hora a hora', 'clock', dChart(ctx, [{ v: ctx.scores.map((s) => s.s), c: '#FFD60A', name: 'Índice', area: true }], { i0, n, hours: true, min: 0, max: 10, dec: 1, h: 120 }) + (best ? `<div class="bws">${best}</div>` : '<div class="foot">Sin un rato que destaque.</div>'))}
-    ${ctx.hasTide ? dcard('Marea', 'tide', `<div class="tide-mini dd-tide">${tideMiniSVG(ctx, key)}</div><div class="dd-ext">${ext.map((e) => `<div class="${e.type}"><span>${e.type === 'hi' ? 'Pleamar' : 'Bajamar'}</span><b>${fmtHM(e.t)}</b><small>${th(ctx, e.h)}</small></div>`).join('') || '<div class="foot">Sin extremos claros</div>'}</div><div class="dkv">${kv('Mareas', cap(tk))}${kv('Amplitud', amp != null ? n2(amp) + ' m' : '—')}</div><div class="glass-actions" style="margin-top:12px"><button class="gbtn solid" data-det="mareas">Curva y tabla solunar</button></div>`) : ''}
+    ${ctx.hasTide ? dcard('Marea', 'tide', `<div class="tide-mini dd-tide">${tideMiniSVG(ctx, key)}</div><div class="dd-ext">${ext.map((e) => `<div class="${e.type}"><span>${e.type === 'hi' ? 'Pleamar' : 'Bajamar'}</span><b>${fmtHM(e.t)}</b><small>${th(ctx, e.h, 1)}</small></div>`).join('') || '<div class="foot">Sin extremos claros</div>'}</div><div class="dkv">${kv('Mareas', cap(tk))}${kv('Amplitud', amp != null ? n2(amp) + ' m' : '—')}</div><div class="glass-actions" style="margin-top:12px"><button class="gbtn solid" data-det="mareas">Curva y tabla solunar</button></div>`) : ''}
     ${dcard('Viento', 'wind', `<div class="dd-2"><div class="compass">${compassSVG(wdir, wmax, gmax)}</div><div>${kv('Máximo', n0(wmax) + ' km/h')}${kv('Rachas', n0(gmax) + ' km/h')}${kv('Mínimo', n0(wmin) + ' km/h')}${kv('Del', `${sect(wdir)}${wt ? ' · ' + cap(wt) : ''}`)}</div></div><div class="dd-note">${gl('pin', 'in')} ${esc(shelter)} en ${esc(sp.nombre)}</div>` + dChart(ctx, [{ v: H.wind_speed_10m, c: '#7fd8ff', name: 'Viento', area: true }, { v: H.wind_gusts_10m, c: '#FFB340', name: 'Rachas', dash: true }], { i0, n, hours: true, unit: ' km/h', min: 0, h: 100 }))}
     ${M.wave_height ? dcard('Estado del mar', 'wave', `<div class="dkv">${kv('Ola máx.', n1(hmax) + ' m')}${kv('Ola mín.', n1(hmin) + ' m')}${kv('Periodo', per != null ? n0(per) + ' s' : '—')}${kv('Viene del', wvDir != null ? sect(wvDir) : '—')}${kv('Mar de fondo', swell != null ? `${n1(swell)} m${swp ? ' · ' + n0(swp) + ' s' : ''}` : '—')}${kv('Estado', seaState(hmax))}</div>` + dChart(ctx, [{ v: M.wave_height, c: '#7fd8ff', name: 'Ola', area: true }], { i0, n, hours: true, unit: ' m', dec: 1, min: 0, h: 90 })) : ''}
     <div class="dd-grid">
@@ -1255,7 +1277,7 @@ function renderDay(b, ctx, key) {
     ${fish.length ? dcard(`Qué puede salir en ${esc(sp.nombre)}`, 'fish', `<div class="dd-fish">${fish.map((f) => `<button data-fish="${f.id}"><span class="ddf-img ${fotoURL(f) ? 'ph' : ''}">${fotoImg(f, 200)}${fishSVG(f)}</span><span class="ell">${esc(f.nombre)}</span></button>`).join('')}</div><div class="foot">Especies de este pesquero que andan en ${MESL[month - 1]}.</div>`) : ''}
     ${dcard('Hora a hora', 'cal', `<div class="hhead"><span></span><span></span><span>Viento</span><span>Ola</span><span>Marea</span><span>Temp</span><span>Índice</span></div><div class="hrows">${hourRows}</div><div class="foot">Viento y rachas en km/h. En verde, los mejores ratos.</div>`)}
     <div class="glass-actions dd-acts"><button class="gbtn solid" data-dplan="${key}">${ic('share', 'sm')} Compartir plan</button><button class="gbtn" data-dkit="1">${ic('bag', 'sm')} Checklist</button></div>
-    <div class="disclaimer">Previsión de Open-Meteo. La marea es un modelo: no sirve para navegar.</div>`;
+    <div class="disclaimer">Previsión de Open-Meteo. Mareas como en tablademareas.com${ctx.port ? ` (${esc(ctx.port.n)})` : ''}: no sirven para navegar.</div>`;
   fillPhotos(b);
   b.addEventListener('click', (e) => {
     if (e.target.closest('[data-dplan]')) openPlan(key);
@@ -1317,7 +1339,7 @@ async function renderMareas(v) {
   const futureDays = ctx.days.filter((d) => d.key >= dayKey()).slice(0, 7);
   if (!state.tideDay || !futureDays.some((d) => d.key === state.tideDay)) state.tideDay = futureDays[0].key;
   const d = ctx.dayBy[state.tideDay];
-  const ill = d.ill, tk = Astro.tideKind(ill.phase);
+  const ill = d.ill, tk = tideKindAt(d.mid);
   const isToday = d.key === dayKey();
   const lvNow = isToday ? levelAt(ctx, new Date()) : null;
   const ts = isToday ? tideState(ctx, ctx.now) : null;
@@ -1334,18 +1356,18 @@ async function renderMareas(v) {
   const zoneNote = D.mareasZona[ctx.sp.mar] || '';
   v.innerHTML = `
     <button class="lsub" data-act="pick-spot" style="display:flex;align-items:center;gap:4px;color:var(--tint);font-weight:500">${esc(ctx.sp.nombre)} ${ic('down', 'xs')}</button>
-    <div class="days-scroll">${futureDays.map((x) => { const di = dayInfo(x.key); return `<button class="dpill ${x.key === d.key ? 'on' : ''}" data-tday="${x.key}"><span class="w">${di.rel === 'Hoy' ? 'Hoy' : di.wd}</span><span class="n">${di.d}</span><span class="m">${x.ill && Astro.tideKind(x.ill.phase) === 'vivas' ? gl('wave', 'in') : '·'}</span></button>`; }).join('')}</div>
+    <div class="days-scroll">${futureDays.map((x) => { const di = dayInfo(x.key); return `<button class="dpill ${x.key === d.key ? 'on' : ''}" data-tday="${x.key}"><span class="w">${di.rel === 'Hoy' ? 'Hoy' : di.wd}</span><span class="n">${di.d}</span><span class="m">${tideKindAt(x.mid) === 'vivas' ? gl('wave', 'in') : '·'}</span></button>`; }).join('')}</div>
     ${ctx.hasTide ? `<div class="tide-card">
       <div class="th"><div><div class="state">${isToday ? 'Ahora' : cap(dayInfo(d.key).wdl) + ' ' + dayInfo(d.key).d}</div><div class="now">${isToday && lvNow != null ? th(ctx, lvNow) : (amp != null ? n2(amp) + ' m' : '—')}</div></div><div class="state" style="text-align:right">${isToday && ts ? `${ts.up ? '↑' : '↓'} ${ts.t}` : 'amplitud del día'}<br>Mareas ${tk}</div></div>
       <div class="tide-chart" id="tchart">${tideChartSVG(ctx, d)}</div>
       <div class="tide-read" id="tread">Desliza el dedo por la curva para ver la altura</div>
     </div>
     <div class="sec-h">Pleamares y bajamares</div>
-    <div class="extremes">${d.ext.map((e) => `<div class="ext-card ${isToday && e.t < new Date() ? 'past' : ''}"><div class="ei ${e.type}">${e.type === 'hi' ? arrowSVG(0, 16) : arrowSVG(180, 16)}</div><div><div class="et">${e.type === 'hi' ? 'Pleamar' : 'Bajamar'}</div><div class="ev">${fmtHM(e.t)}</div><div class="eh">${th(ctx, e.h)}</div></div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">Sin extremos claros este día</div>'}</div>` : `<div class="callout o">${ic('warn')}<div>No hay datos de marea del modelo para este punto. Prueba con otro pesquero cercano.</div></div>`}
+    <div class="extremes">${d.ext.map((e) => `<div class="ext-card ${isToday && e.t < new Date() ? 'past' : ''}"><div class="ei ${e.type}">${e.type === 'hi' ? arrowSVG(0, 16) : arrowSVG(180, 16)}</div><div><div class="et">${e.type === 'hi' ? 'Pleamar' : 'Bajamar'}</div><div class="ev">${fmtHM(e.t)}</div><div class="eh">${th(ctx, e.h, 1)}</div></div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">Sin extremos claros este día</div>'}</div>` : `<div class="callout o">${ic('warn')}<div>No hay datos de marea para este punto. Prueba con otro pesquero cercano.</div></div>`}
     <div class="sec-h">Luna y sol</div>
     <div class="info-grid">
       <div class="info-tile" style="display:flex;gap:10px;align-items:center"><div style="filter:drop-shadow(0 2px 6px rgba(0,0,0,.2))">${moonSVG(ill.phase, 46)}</div><div><div class="k">Fase</div><div style="font-weight:600;font-size:15px;margin-top:2px">${Astro.phaseName(ill.phase)}</div><div class="x">${n0(ill.fraction * 100)} % iluminada</div></div></div>
-      <div class="info-tile"><div class="k">${ic('tide', 'xs')} Coeficiente</div><div class="val">${tk === 'vivas' ? 'Vivas' : tk === 'muertas' ? 'Muertas' : 'Medias'}</div><div class="x">${tk === 'vivas' ? 'Más corriente y más movimiento' : tk === 'muertas' ? 'Poca corriente, agua más tranquila' : 'Movimiento normal'}</div></div>
+      <div class="info-tile"><div class="k">${ic('tide', 'xs')} Coeficiente</div><div class="val">${window.Mareas ? `${Mareas.coef(d.mid)}<small style="font-size:13px;font-weight:500;color:var(--label2)"> ${Mareas.coefName(Mareas.coef(d.mid))}</small>` : (tk === 'vivas' ? 'Vivas' : tk === 'muertas' ? 'Muertas' : 'Medias')}</div><div class="x">${window.Mareas ? `Tarde ${Mareas.coef(d.mid.getTime() + 12 * 3600e3)} · mareas ${tk}` : (tk === 'vivas' ? 'Más corriente y más movimiento' : tk === 'muertas' ? 'Poca corriente, agua más tranquila' : 'Movimiento normal')}</div></div>
       <div class="info-tile"><div class="k">${ic('moon', 'xs')} Luna</div><div class="val" style="font-size:18px">↑ ${fmtHM(d.moon.rise)}</div><div class="x">↓ ${fmtHM(d.moon.set)}</div></div>
       <div class="info-tile"><div class="k">${ic('sunrise', 'xs')} Sol</div><div class="val" style="font-size:18px">↑ ${fmtHM(d.sr)}</div><div class="x">↓ ${fmtHM(d.ss)}</div></div>
     </div>
@@ -1355,7 +1377,7 @@ async function renderMareas(v) {
     </div>
     <div class="sec-f">Mayor: luna arriba o abajo (2 h). Menor: sale o se pone (1 h). Sirve para elegir entre dos ratos buenos.</div>
     ${zoneNote ? `<div class="sec-h">La marea en ${esc(D.zonas[ctx.sp.mar])}</div><div class="group"><div class="prose">${zoneNote}</div></div>` : ''}
-    <div class="sec-f" style="padding-bottom:10px">Modelo de Open-Meteo (~8 km). Alturas desde la bajamar más baja de la semana. Horas oficiales: Puertos del Estado.</div>`;
+    <div class="sec-f" style="padding-bottom:10px">${ctx.port ? `Mareas de ${esc(ctx.port.n)}, como en <a href="${ctx.port.url}" target="_blank" rel="noopener" style="color:var(--tint)">tablademareas.com</a>. Alturas sobre el nivel medio del mar. No sirve para navegar.` : 'Modelo de Open-Meteo (~8 km). Alturas desde la bajamar más baja de la semana. Horas oficiales: Puertos del Estado.'}</div>`;
   v.onclick = (e) => {
     const t = e.target.closest('[data-tday]');
     if (t) { state.tideDay = t.dataset.tday; haptic(); renderMareas(v); }
@@ -1577,7 +1599,7 @@ const DETAILS = {
       ${sp.length ? dcard(`En temporada en ${MESL[m - 1]}`, 'cal', `<div class="dchips">${sp.map((f) => `<button class="chip" data-fish="${f.id}">${esc(f.nombre)}</button>`).join('')}</div>`) : ''}`;
   } },
   luna: { t: 'Luna', render(b, ctx) {
-    const now = new Date(), ill = Astro.moonIllumination(now), tk = Astro.tideKind(ill.phase), today = ctx.dayBy[dayKey()] || ctx.days[1];
+    const now = new Date(), ill = Astro.moonIllumination(now), tk = tideKindAt(now), today = ctx.dayBy[dayKey()] || ctx.days[1];
     // Próxima luna llena y nueva (buscando cada 2 h en los próximos 32 días)
     let full = null, nw = null, prev = ill.phase;
     for (let h = 2; h <= 32 * 24 && (!full || !nw); h += 2) {
@@ -1592,7 +1614,7 @@ const DETAILS = {
       <div class="wcard in full dhero"><div class="dh-l"><div class="moonw big">${moonWidget(ill).replace(/^<div class="moonw">|<\/div>$/g, '')}</div></div>
         <div class="dh-r"><div class="sub" style="font-size:20px">${Astro.phaseName(ill.phase)}</div>${kv('Iluminada', n0(ill.fraction * 100) + ' %')}${kv('Sale', fmtHM(today.moon.rise))}${kv('Se pone', fmtHM(today.moon.set))}${kv('Mareas', cap(tk))}</div></div>
       ${dcard('Próximas fases', 'moon', `<div class="dkv">${kv('Luna llena', fd(full))}${kv('Luna nueva', fd(nw))}</div><p class="dtxt">Con luna llena y nueva hay mareas vivas: más corriente y más movimiento. En cuarto creciente y menguante, mareas muertas.</p>`)}
-      ${dcard('Semana', 'cal', `<div class="mweek">${futureDays(ctx).map((d) => `<div><span>${dayName(d.key)}</span>${moonSVG(d.ill.phase, 34)}<small>${n0(d.ill.fraction * 100)}%</small><em class="${Astro.tideKind(d.ill.phase)}">${cap(Astro.tideKind(d.ill.phase))}</em></div>`).join('')}</div>`)}
+      ${dcard('Semana', 'cal', `<div class="mweek">${futureDays(ctx).map((d) => `<div><span>${dayName(d.key)}</span>${moonSVG(d.ill.phase, 34)}<small>${n0(d.ill.fraction * 100)}%</small><em class="${tideKindAt(d.mid)}">${cap(tideKindAt(d.mid))}</em></div>`).join('')}</div>`)}
       ${dcard('Periodos solunares de hoy', 'clock', sol.map((e) => `<div class="drow sol"><b>${e.k === 'maj' ? 'Mayor' : 'Menor'}</b><span>${e.n}</span><span class="dv">${fmtHM(new Date(e.t.getTime() - (e.k === 'maj' ? 60 : 40) * 60000))}–${fmtHM(new Date(e.t.getTime() + (e.k === 'maj' ? 60 : 40) * 60000))}</span></div>`).join('') + '<div class="foot">Mayor: luna arriba o abajo (2 h). Menor: sale o se pone (1 h).</div>')}`;
   } },
   sol: { t: 'Sol', render(b, ctx) {
@@ -3191,7 +3213,7 @@ function badgeValues(cl, friendsN = 0) {
     if (t.length >= 16) {
       const ill = Astro.moonIllumination(fromLocal(t.slice(0, 16)));
       if (ill.fraction > 0.92) v.luna += n;
-      if (Astro.tideKind(ill.phase) === 'vivas') v.vivas += n;
+      if (tideKindAt(fromLocal(t.slice(0, 16))) === 'vivas') v.vivas += n;
       seasons.add(SEASON(+t.slice(5, 7)));
       days.add(t.slice(0, 10));
     }
@@ -3724,7 +3746,7 @@ function kitSuggest(l) {
   if ((d.uv || 0) >= 6) add('Gorra y crema solar', 'Tú', `UV ${n0(d.uv)}`);
   const wv = ctx.M.wave_height ? dayAgg(ctx, ctx.M.wave_height, d.key) : null;
   if (wv != null && wv >= 1.5) add('Botas que agarren', 'Seguridad', `olas de ${n1(wv)} m`);
-  if (Astro.tideKind(d.ill.phase) === 'vivas') add('Plomos de garra', 'Equipo', 'mareas vivas');
+  if (tideKindAt(d.mid) === 'vivas') add('Plomos de garra', 'Equipo', 'mareas vivas');
   return out.slice(0, 4);
 }
 // Cuándo es la salida, contado desde hoy
@@ -4391,6 +4413,7 @@ function openOnboarding() {
 
 /* ---------- Novedades de esta versión ---------- */
 const NEWS = [
+  ['tide', 'Mareas de verdad', 'Horas, alturas y coeficiente como en tablademareas.com, del puerto más cercano a tu pesquero.'],
   ['clock', 'Cada hora por dentro', 'Toca una hora en «Próximas 24 horas»: por qué esa nota, viento, mar, marea y qué especies encajan.'],
   ['fish', 'Qué puede picar ahora', 'Las especies de tu pesquero que encajan con la luz, el mar y la marea de este momento.'],
   ['sun', '«Hoy» a tu gusto', 'Ordena las tarjetas y oculta las que no uses, abajo del todo en «Hoy».'],
@@ -4566,7 +4589,7 @@ function fishMatch(ctx, k) {
   const month = +ctx.keys[k].slice(5, 7);
   const wave = M.wave_height ? M.wave_height[k] : null;
   const night = !H.is_day[k], dusk = fx.light === 1;
-  const tk = Astro.tideKind(Astro.moonIllumination(ctx.T[k]).phase);
+  const tk = tideKindAt(ctx.T[k]);
   const R = [
     [/noche|nocturn/, night, 'De noche'],
     [/alba|amanec|atardec|anochec|crepus|caza/, dusk, 'Hora de luz'],
