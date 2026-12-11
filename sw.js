@@ -1,8 +1,8 @@
 // TPTV · funciona sin conexión con la última versión guardada.
 // Con internet se sirve siempre lo más nuevo; si la red tarda o no hay, la copia guardada.
 // Al cambiar archivos, sube el número para forzar la actualización.
-const CACHE = 'tptv-v18';
-const TILES = 'tptv-mapa';
+const CACHE = 'tptv-v19';
+const TILES = 'tptv-mapa2'; // (1.5) la antigua «tptv-mapa» guardaba respuestas opacas (cada una gasta ~7 MB de cuota)
 const ASSETS = [
   './',
   'index.html',
@@ -56,10 +56,13 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname === 'server.arcgisonline.com' || url.hostname === 'tile.openstreetmap.org' || url.hostname === 'upload.wikimedia.org') {
     e.respondWith((async () => {
       const c = await caches.open(TILES);
-      const hit = await c.match(req);
+      const hit = await c.match(req.url);
       if (hit) return hit;
-      const res = await fetch(req);
-      if (res.ok || res.type === 'opaque') { c.put(req, res.clone()); trimTiles(); }
+      // Se piden con CORS (Esri, OSM y Wikimedia lo permiten) para que la copia no sea opaca; si falla, como antes
+      let res = null;
+      try { res = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); } catch (err) { res = null; }
+      if (!res || !res.ok) return fetch(req);
+      c.put(req.url, res.clone()).then(trimTiles).catch(() => {});
       return res;
     })());
     return;

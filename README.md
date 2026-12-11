@@ -5,6 +5,15 @@ en el móvil desde el navegador, como una app, y funciona sin cobertura con lo �
 
 ## Qué tiene
 
+**Novedades de la 1.5** (repaso a fondo): «Próximos 7 días» ya gradúa bien las casillas (antes salían todas al
+máximo) y lleva leyenda de colores; de hoy solo cuentan las horas que quedan (la nota del día, el mejor rato, la ficha
+del pesquero, el plan y la Checklist). La copia de seguridad guarda también listas, marcas, notas de cada sitio y perfil.
+Lo que llega de la peña se valida antes de mostrarlo; las listas compartidas ya no borran lo que escribes al
+refrescarse; el botón Atrás no se descuadra al cerrar varias hojas; el parte guardado sin conexión caduca a los 5 días
+y lo dice claro; el mapa guarda sus teselas sin agotar el espacio del móvil. Detalles: aviso de instalar oscuro,
+píldoras del hero en una fila, ficha del pez con los 8 mejores pesqueros («Ver los 39»), ratos de hoy ya pasados
+marcados, plurales, y «A casa» en piezas si no apuntas el peso.
+
 **Novedades de la 1.4**: logo nuevo (sol en el horizonte con el pez en silueta) y entrada más corta (≈1,2 s: sale el
 sol, salta el pez y aparece el reflejo). «Hoy» más simple: «¿Salgo ahora?» va dentro de la cabecera, los ocho datos del
 momento (viento, oleaje, agua, tiempo, presión, corriente, sol y luna) en una tarjeta «Condiciones», y una sola tarjeta
@@ -104,4 +113,4 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
 - **Normativa**: resumen orientativo. Manda siempre lo que publique el BOJA/BOE vigente, y en el Parque Natural del
   Estrecho comprueba la zonificación del Decreto 130/2024 antes de pescar en una zona nueva.
 - Cuando cambies algún archivo y lo subas, la app se actualiza sola al abrirla (a veces hace falta abrirla dos veces).
-  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v18` → `tptv-v19`).
+  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v19` → `tptv-v20`).
