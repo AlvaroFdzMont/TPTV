@@ -5,6 +5,14 @@ en el móvil desde el navegador, como una app, y funciona sin cobertura con lo �
 
 ## Qué tiene
 
+**Novedades de la 1.4**: logo nuevo (sol en el horizonte con el pez en silueta) y entrada más corta (≈1,2 s: sale el
+sol, salta el pez y aparece el reflejo). «Hoy» más simple: «¿Salgo ahora?» va dentro de la cabecera, los ocho datos del
+momento (viento, oleaje, agua, tiempo, presión, corriente, sol y luna) en una tarjeta «Condiciones», y una sola tarjeta
+de semana («Próximos 7 días», con el mejor rato). Al empezar se ven 24 horas, Marea, Condiciones, Qué puede picar y la
+semana; las tarjetas grandes de cada dato siguen en «Personalizar». Fondo nuevo: el cielo baja hasta el horizonte y
+debajo empieza el mar, con rayos de luz y motas que suben más despacio que la página. Más contraste en textos claros.
+Perfil sin marcos ni títulos (se quedan el nivel, los puntos de experiencia y las insignias).
+
 **Novedades de la 1.3** (Hoy y Pesqueros): toca cualquier hora de «Próximas 24 horas» y se abre por dentro (nota y por qué, viento, mar, marea, agua, lluvia, presión y qué especies encajan; se pasa de hora con las flechas, la barra o deslizando); tarjeta **«Qué puede picar ahora»** con las especies de tu pesquero que encajan con la luz, el mar y la marea del momento; **«Hoy» a tu gusto** (ordenar y ocultar tarjetas). Ficha de pesquero nueva: satélite nítido con su nota, viento/mar/agua de ahora, **su parte** (24 h, mejores ratos y 7 días), especies en temporada, **tus capturas aquí** con tu récord, **notas propias** de cada sitio y **cara a cara** entre dos pesqueros (nota, mejor rato, viento, mar, agua, especies, tus capturas y distancia).
 
 **Novedades de la 1.2**: entrada con sonar y saludo con tu nombre; bienvenida la primera vez (pesquero, técnicas,
@@ -50,8 +58,8 @@ Diario y peña: ficha de cada captura con foto a toda anchura, récord personal 
   la app instalada, también mira las solicitudes con la app cerrada (de vez en cuando, cuando el sistema lo deja).
   En iPhone las notificaciones solo funcionan con la app instalada en la pantalla de inicio (iOS 16.4 o más).
 - **Perfil personalizable**: portada animada (atardecer con el Peñón, faro de Trafalgar, noche de luna, surfcasting al
-  alba, fondo marino, temporal…) o tu foto, color de acento, marco del avatar (algunos se ganan subiendo de nivel),
-  título, hasta 3 insignias destacadas, técnicas y especie objetivo, con vista previa en directo al editar.
+  alba, fondo marino, temporal…) o tu foto, color de acento (también el aro del avatar), nivel con puntos de
+  experiencia, hasta 3 insignias destacadas, técnicas y especie objetivo, con vista previa en directo al editar.
 - **26 insignias propias** dibujadas a mano (forma, esmalte y emblema distintos) en cinco familias: capturas, especies,
   momentos (alba, noche, luna llena, mareas vivas, Levante, rachas), lugares (dos mares, ruta del Estrecho, los tres
   faros) y peña. Muchas tienen niveles bronce, plata, oro y leyenda, y se celebran al conseguirlas.
@@ -96,4 +104,4 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
 - **Normativa**: resumen orientativo. Manda siempre lo que publique el BOJA/BOE vigente, y en el Parque Natural del
   Estrecho comprueba la zonificación del Decreto 130/2024 antes de pescar en una zona nueva.
 - Cuando cambies algún archivo y lo subas, la app se actualiza sola al abrirla (a veces hace falta abrirla dos veces).
-  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v17` → `tptv-v18`).
+  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v18` → `tptv-v19`).
