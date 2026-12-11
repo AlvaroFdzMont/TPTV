@@ -202,10 +202,25 @@
     await saveMe({ friends: me.friends.filter((x) => x !== uid), viewers: me.viewers.filter((x) => x !== uid) });
     await api(`requests/${uid}_${auth.uid}`, { method: 'DELETE' }).catch(() => {});
   }
+  // (1.5) Lo que llega de otro móvil no es de fiar: las reglas solo miran claves y tamaños, así que aquí se
+  // fuerzan los tipos (números como número, textos como texto) antes de que nada llegue al HTML
+  const str = (v, n = 200) => (v == null ? '' : String(v)).slice(0, n);
+  const num = (v) => { const x = +v; return Number.isFinite(x) ? x : 0; };
+  const cleanCatch = (c) => (c && typeof c === 'object' ? { ...c, id: str(c.id, 60), sp: str(c.sp, 40), cm: num(c.cm), g: num(c.g), n: Math.max(1, num(c.n) || 1), t: str(c.t, 40), spot: str(c.spot, 60), cebo: str(c.cebo, 80), tec: str(c.tec, 40), who: str(c.who, 40), photo: typeof c.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(c.photo) ? c.photo : '' } : null);
+  function cleanUser(u) {
+    const r = { ...u };
+    ['name', 'username', 'bio', 'theme', 'fav', 'tec'].forEach((k) => { if (k in r) r[k] = str(r[k], k === 'theme' ? 4000 : 300); });
+    r.avatar = typeof r.avatar === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(r.avatar) ? r.avatar : '';
+    r.catches = (Array.isArray(r.catches) ? r.catches : []).map(cleanCatch).filter(Boolean);
+    r.showcase = (Array.isArray(r.showcase) ? r.showcase : []).map(cleanCatch).filter(Boolean);
+    r.friends = (Array.isArray(r.friends) ? r.friends : []).map((x) => str(x, 60));
+    r.updated = num(r.updated);
+    return r;
+  }
   async function friends() {
     await ensure();
     return Promise.all(me.friends.map(async (uid) => {
-      try { const d = await api(`users/${uid}`); return { uid, ok: true, ...decF(d.fields) }; } catch (e) { return { uid, ok: false, code: e.code }; }
+      try { const d = await api(`users/${uid}`); return { ...cleanUser(decF(d.fields)), uid, ok: true }; } catch (e) { return { uid, ok: false, code: e.code }; }
     }));
   }
   // Gente que quizá conozcas: primero amigos de tus amigos (con cuántos tenéis en común) y, si faltan, gente de TPTV

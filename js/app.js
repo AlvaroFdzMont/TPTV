@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const D = window.TPTV;
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,7 +130,8 @@ function agoText(t) {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return 'ahora mismo';
   if (m < 60) return `hace ${m} min`;
-  return `a las ${fmtHM(new Date(t))}`;
+  const d = new Date(t);
+  return dayKey(d) === dayKey() ? `a las ${fmtHM(d)}` : `el ${WDL[d.getDay()]} a las ${fmtHM(d)}`;
 }
 
 /* ---------------- Almacenamiento ---------------- */
@@ -192,7 +193,9 @@ async function fillPhotos(root) {
 }
 
 /* ---------------- Utilidades de datos ---------------- */
-const spotById = (id) => D.spots.find((s) => s.id === id) || D.spots[0];
+// (1.5) Un id desconocido con valor (marca borrada, captura de otro móvil) ya no se disfraza del primer pesquero:
+// sale como «Otro sitio» con sus mismos datos de mapa; sin id, el primero como antes
+const spotById = (id) => D.spots.find((s) => s.id === id) || (id != null ? { ...D.spots[0], id, nombre: /^mk/.test(id) ? 'Marca borrada' : id ? 'Otro sitio' : 'Sitio secreto', municipio: '', unknown: true } : D.spots[0]);
 const fishById = (id) => D.species.find((f) => f.id === id);
 const region = (sp) => (sp && sp.lon < D.limiteMarroqui ? 'atl' : 'med');
 const tallaFor = (f, sp) => (f ? (region(sp) === 'atl' ? f.tallaAtl : f.tallaMed) : null); // talla legal en ese caladero
@@ -327,7 +330,8 @@ async function loadSpot(sp, force) {
     if (!LS.set(key, data)) { keys.slice(1).forEach((k) => LS.del(k)); LS.set(key, data); }
     return data;
   } catch (e) {
-    if (c) { c.stale = true; return c; }
+    // (1.5) sin conexión vale el último parte guardado, pero no si ya no cubre la semana (más de 5 días)
+    if (c && Date.now() - c.t < 5 * 864e5) { c.stale = true; return c; }
     throw e;
   }
 }
@@ -864,6 +868,14 @@ function closeSheet(fromPop) {
   if (!fromPop) { skipPop++; history.back(); }
 }
 let skipPop = 0;
+// (1.5) Cerrar todas las hojas de golpe con un solo paso de historial (varios history.back() seguidos se pueden fundir
+// en un solo popstate y el siguiente «Atrás» del usuario no hacía nada)
+function closeAllSheets() {
+  const n = sheets.length;
+  if (!n) return;
+  while (sheets.length) closeSheet(true);
+  skipPop++; history.go(-n);
+}
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop--; return; }
   if (sheets.length) closeSheet(true);
@@ -1011,18 +1023,21 @@ async function renderHoy(force) {
   const v = $('#v-hoy');
   const sp = spotById(S.spot);
   // Ya pintado y con el parte al día: no se rehace (volver a Hoy es instantáneo)
-  if (!force && state.ctx && state.ctx.sp.id === sp.id && v.dataset.done === sp.id && Date.now() - state.ctx.t < AUTO) return;
+  if (!force && state.ctx && state.ctx.sp.id === sp.id && v.dataset.done === sp.id && Date.now() - state.ctx.t < AUTO) return true;
   if (!v.dataset.spot || v.dataset.spot !== sp.id || !state.ctx) { v.innerHTML = hoySkeleton(); v.scrollTop = 0; bindHoy(v); }
   v.dataset.spot = sp.id;
   let data;
   try { data = await loadSpot(sp, force); } catch (e) {
-    v.innerHTML = `${hoySkeleton().split('<div class="wgrid">')[0]}<div class="wcard full" style="margin:0 16px;text-align:center;padding:30px 20px"><div class="gl-hero">${gl('signal')}</div><div class="sub" style="margin-top:8px">No hay conexión con el parte</div><div class="foot" style="margin-top:6px">Comprueba que tienes internet y vuelve a intentarlo.</div><button class="gbtn solid" style="margin:16px auto 0;width:200px" data-act="retry">${ic('refresh', 'sm')} Reintentar</button></div>`;
+    if (spotById(S.spot).id !== sp.id) return false; // (1.5) mientras cargaba se eligió otro pesquero
+    v.innerHTML = `${hoySkeleton().split('<div class="wgrid')[0]}<div class="wcard full" style="margin:0 16px;text-align:center;padding:30px 20px"><div class="gl-hero">${gl('signal')}</div><div class="sub" style="margin-top:8px">No hay conexión con el parte</div><div class="foot" style="margin-top:6px">Comprueba que tienes internet y vuelve a intentarlo.</div><button class="gbtn solid" style="margin:16px auto 0;width:200px" data-act="retry">${ic('refresh', 'sm')} Reintentar</button></div>`;
     bindHoy(v);
-    return;
+    return false;
   }
+  if (spotById(S.spot).id !== sp.id) return false;
   const ctx = buildCtx(data, sp);
   state.ctx = ctx;
   state.rendered.mareas = false;
+  if (state.tab === 'kit') renderKit(); // (1.5) la «Próxima salida» se pinta en cuanto llega el parte
   const html = hoyHTML(ctx);
   const sky = skyFor(ctx);
   v.style.setProperty('--sky', sky.bg);
@@ -1043,6 +1058,7 @@ async function renderHoy(force) {
   animateHoy(v);
   v.dataset.done = sp.id;
   loadAllNow(force).then(() => { const r = $('#reco', v); if (r) r.innerHTML = recoHTML(ctx); const dc = $('#decide', v); if (dc) { dc.outerHTML = decideHTML(ctx); setHorizon(v); } if (state.tab === 'spots') renderSpots(); }).catch(() => { const r = $('#reco', v); if (r) r.innerHTML = '<div class="foot">Sin conexión para comparar pesqueros.</div>'; });
+  return !ctx.stale;
 }
 function hoyHTML(ctx) {
   const sp = ctx.sp, i = ctx.now, H = ctx.H, M = ctx.M;
@@ -1105,7 +1121,7 @@ function hoyHTML(ctx) {
     ['gauge', 'Presión', prTxt, sc.fx.pres],
   ];
   const install = !standalone && Date.now() - (S.installHidden || 0) > 5 * 864e5
-    ? `<div class="install-banner"><img src="icons/apple-touch-icon.png" alt=""><div class="grow" style="flex:1"><div class="t">Instala TPTV en el móvil</div><div class="s">${isIOS ? 'Pulsa Compartir y «Añadir a pantalla de inicio»' : 'Ábrela como una app, a pantalla completa'}</div></div>${isIOS ? '' : '<button class="btn small" data-act="install">Instalar</button>'}<button class="x" data-act="hide-install" aria-label="Ocultar">${ic('x', 'sm')}</button></div>` : '';
+    ? `<div class="install-banner"><img src="icons/apple-touch-icon.png" alt=""><div class="grow" style="flex:1"><div class="t">Instala TPTV</div><div class="s">${isIOS ? 'Pulsa Compartir y «Añadir a pantalla de inicio»' : 'Ábrela como una app, a pantalla completa'}</div></div>${isIOS ? '' : '<button class="btn small" data-act="install">Instalar</button>'}<button class="x" data-act="hide-install" aria-label="Ocultar">${ic('x', 'sm')}</button></div>` : '';
 
   return `
   ${seaFxHTML(skyFor(ctx))}
@@ -1117,14 +1133,14 @@ function hoyHTML(ctx) {
     <div class="score">${n1(sc.s)}<small>/10</small></div>
     <div class="hpills">${hpill('wind', `${esc(windName(dir))} ${n0(spd)} km/h`)}${wave != null ? hpill('wave', `${n1(wave)} m`) : ''}${ts ? hpill('tide', esc(ts.t)) : ''}</div>
     ${decideHTML(ctx)}
-    <div class="updated">Índice de pesca TPTV · ${ctx.stale ? 'Sin conexión, datos de ' : 'Actualizado '}${agoText(ctx.t)}</div>
+    <div class="updated">Índice de pesca TPTV · ${ctx.stale ? 'Sin conexión · último parte ' : 'Actualizado '}${agoText(ctx.t)}</div>
   </div>
   ${install}
   ${alerts.map(([k, t]) => `<div class="alert-glass ${k === 'o' ? 'warn' : ''}">${ic('warn')}<span>${esc(t)}</span></div>`).join('')}
   <div class="wgrid">
     ${hoyCards({
       cond: condHTMLHoy({ spd, dir, gust, wave, sst, cur, curDir, pr, prTxt, w, temp: H.temperature_2m[i], today, ill, phaseN }),
-      h24: `<div class="wcard full"><h3 class="line">${ic('clock')} Próximas 24 horas<span class="h3-hint">toca una hora</span></h3>${hours24HTML(ctx, win24, topThr)}</div>`,
+      h24: `<div class="wcard full"><h3 class="line">${ic('clock')} Próximas 24 horas<span class="h3-hint"> toca una hora</span></h3>${hours24HTML(ctx, win24, topThr)}</div>`,
       semana: weekGridHTML(ctx),
       pesca: todayFishHTML(ctx),
       viento: `<div class="wcard sq w-wind"><button class="wbtn" data-det="viento" aria-label="Ver detalle"></button>${windStreaks(dir, spd)}<h3>${ic('wind')} Viento</h3><div class="compass">${compassSVG(dir, spd, gust)}</div><div class="foot">${esc(windFoot)}</div></div>`,
@@ -1151,7 +1167,7 @@ const hpill = (g, txt) => `<span class="hpill">${gl(g, 'in')}<span>${txt}</span>
 function condHTMLHoy(o) {
   const t = (det, g, k, v, s) => `<button class="ctile" data-det="${det}"><span class="ct-k">${ic(g, 'xs')}${k}</span><b>${v}</b><small class="ell">${s}</small></button>`;
   const short = (s) => esc(String(s || '').split(':')[0]);
-  return `<div class="wcard full wcond"><h3 class="line">${ic('gauge')} Condiciones<span class="h3-hint">toca para ver más</span></h3><div class="cgrid">
+  return `<div class="wcard full wcond"><h3 class="line">${ic('gauge')} Condiciones<span class="h3-hint"> toca para ver más</span></h3><div class="cgrid">
     ${t('viento', 'wind', 'Viento', `${n0(o.spd)}<small> km/h</small>`, `${esc(windName(o.dir))} · rachas ${n0(o.gust)}`)}
     ${t('oleaje', 'wave', 'Oleaje', o.wave != null ? `${n1(o.wave)}<small> m</small>` : '—', o.wave != null ? esc(seaState(o.wave)) : 'Sin dato')}
     ${t('agua', 'temp', 'Agua', o.sst != null ? `${n0(o.sst)}°` : '—', o.sst != null ? short(o.sst < 14 ? 'Fría' : o.sst < 17 ? 'Fresca' : o.sst < 21 ? 'Templada' : o.sst < 24 ? 'Cálida' : 'Muy cálida') : 'Sin dato')}
@@ -1180,7 +1196,7 @@ function bindHoy(v) {
     if (a.dataset.spot) { setSpot(a.dataset.spot); return; }
     const act = a.dataset.act;
     if (act === 'pick-spot') openSpotPicker();
-    if (act === 'refresh') { a.style.transition = 'transform .6s'; a.style.transform = 'rotate(360deg)'; renderHoy(true).then(() => toast('Parte actualizado')); }
+    if (act === 'refresh') { a.style.transition = 'transform .6s'; a.style.transform = 'rotate(360deg)'; renderHoy(true).then((ok) => (ok ? toast('Parte actualizado') : toast('Sin conexión: no se pudo actualizar', 'warn'))); }
     if (act === 'retry') renderHoy(true);
     if (act === 'plan') openPlan();
     if (act === 'custom') openHoyCustom();
@@ -1195,11 +1211,11 @@ function setSpot(id, go = true) {
   state.ctx = null;
   state.rendered.mareas = false;
   haptic();
-  if (sheets.length) { while (sheets.length) closeSheet(); }
+  if (sheets.length) { closeAllSheets(); }
   if (go && state.tab !== 'hoy') goTab('hoy'); else render(state.tab);
   $('#v-hoy').scrollTo({ top: 0 });
   // Si hay una página de detalle abierta (p. ej. Mareas), se rehace con el pesquero nuevo cuando llega su parte
-  if (pages.length) {
+  if (pages.length && DETAILS[pages[pages.length - 1].dataset.kind]) {
     const pg = pages[pages.length - 1], b = $('.pg-body', pg), det = DETAILS[pg.dataset.kind];
     b.innerHTML = `<div class="wcard in full sk" style="min-height:220px"><span class="skl" style="width:40%"></span><span class="skb" style="height:150px;margin-top:14px"></span></div>`;
     const t0 = Date.now();
@@ -1262,7 +1278,9 @@ function renderDay(b, ctx, key) {
     if (fx.wind >= 0.85) out.push('poco viento'); if (fx.waves >= 0.85) out.push('mar a gusto'); if (fx.pres >= 0.9) out.push('presión a favor');
     return out.slice(0, 3);
   };
-  const best = (d.best || []).map((x) => `<div class="bw"><div class="bw-h"><b>${fmtHM(x.from)}–${fmtHM(x.to)}</b><span class="bw-s" style="background:${scoreColor(x.max)}">${n1(x.max)}</span></div><div class="bw-y">${why(x.start).map((t) => `<span>${esc(cap(t))}</span>`).join('') || '<span>Lo mejor del día</span>'}</div></div>`).join('');
+  // (1.5) los ratos de hoy que ya pasaron salen apagados y con «Ya pasó», detrás de los que quedan
+  const nowD = new Date();
+  const best = (d.best || []).slice().sort((a, b) => (a.to <= nowD) - (b.to <= nowD)).map((x) => `<div class="bw${x.to <= nowD ? ' past' : ''}"><div class="bw-h"><b>${fmtHM(x.from)}–${fmtHM(x.to)}${x.to <= nowD ? ' <small>· Ya pasó</small>' : ''}</b><span class="bw-s" style="background:${scoreColor(x.max)}">${n1(x.max)}</span></div><div class="bw-y">${why(x.start).map((t) => `<span>${esc(cap(t))}</span>`).join('') || '<span>Lo mejor del día</span>'}</div></div>`).join('');
   // Avisos del día
   const al = [];
   if (storm) al.push(['r', 'Tormentas: con la caña eres un pararrayos.']);
@@ -1284,11 +1302,11 @@ function renderDay(b, ctx, key) {
   }).join('');
   state.tideDay = key;
   b.innerHTML = `
-    <div class="wcard in full dday"><div class="dd-top"><div><div class="dd-k">${esc(sp.nombre)}</div><div class="dd-n" style="color:${scoreColor(d.max)}">${n1(d.max)}<small>/10</small></div><div class="dd-v">${verdict(d.max)}</div></div><div class="dd-wx">${wx(d.code).e}<span>${n0(d.tmin)}° / ${n0(d.tmax)}°</span></div></div>
+    <div class="wcard in full dday"><div class="dd-top"><div><div class="dd-k">${esc(sp.nombre)}</div><div class="dd-n" style="color:${scoreColor(d.max)}">${n1(d.max)}<small>/10</small></div><div class="dd-v">${verdict(d.max)}${isToday ? ` <small>· ahora ${n1(ctx.scores[ctx.now].s)}</small>` : ''}</div></div><div class="dd-wx">${wx(d.code).e}<span>${n0(d.tmin)}° / ${n0(d.tmax)}°</span></div></div>
       <div class="dd-line">${esc(wx(d.code).t)} · ${esc(windName(wdir))} ${n0(wmax)} km/h${hmax != null ? ` · mar ${n1(hmax)} m` : ''} · mareas ${tk}</div>
       <div class="dd-chips"><span>${gl('sunrise', 'in')} ${fmtHM(d.sr)}</span><span>${gl('fullmoon', 'in')} ${n0(ill.fraction * 100)} %</span>${sst != null ? `<span>${gl('temp', 'in')} agua ${n0(sst)}°</span>` : ''}<span>${gl('rain', 'in')} ${d.rain || 0} %</span></div></div>
     ${al.map(([k, t]) => `<div class="alert-glass ${k === 'o' ? 'warn' : ''}">${ic('warn')}<span>${esc(t)}</span></div>`).join('')}
-    ${dcard('Índice hora a hora', 'clock', dChart(ctx, [{ v: ctx.scores.map((s) => s.s), c: '#FFD60A', name: 'Índice', area: true }], { i0, n, hours: true, min: 0, max: 10, dec: 1, h: 120 }) + (best ? `<div class="bws">${best}</div>` : '<div class="foot">Sin un rato que destaque.</div>'))}
+    ${dcard('Índice hora a hora', 'clock', dChart(ctx, [{ v: ctx.scores.map((s) => s.s), c: scoreColor(d.max), name: 'Índice', area: true }], { i0, n, hours: true, min: 0, max: 10, dec: 1, h: 120 }) + (best ? `<div class="bws">${best}</div>` : '<div class="foot">Sin un rato que destaque.</div>'))}
     ${ctx.hasTide ? dcard('Marea', 'tide', `<div class="tide-mini dd-tide">${tideMiniSVG(ctx, key)}</div><div class="dd-ext">${ext.map((e) => `<div class="${e.type}"><span>${e.type === 'hi' ? 'Pleamar' : 'Bajamar'}</span><b>${fmtHM(e.t)}</b><small>${th(ctx, e.h, 1)}</small></div>`).join('') || '<div class="foot">Sin extremos claros</div>'}</div><div class="dkv">${kv('Mareas', cap(tk))}${kv('Amplitud', amp != null ? n2(amp) + ' m' : '—')}</div><div class="glass-actions" style="margin-top:12px"><button class="gbtn solid" data-det="mareas">Curva y tabla solunar</button></div>`) : ''}
     ${dcard('Viento', 'wind', `<div class="dd-2"><div class="compass">${compassSVG(wdir, wmax, gmax)}</div><div>${kv('Máximo', n0(wmax) + ' km/h')}${kv('Rachas', n0(gmax) + ' km/h')}${kv('Mínimo', n0(wmin) + ' km/h')}${kv('Del', `${sect(wdir)}${wt ? ' · ' + cap(wt) : ''}`)}</div></div><div class="dd-note">${gl('pin', 'in')} ${esc(shelter)} en ${esc(sp.nombre)}</div>` + dChart(ctx, [{ v: H.wind_speed_10m, c: '#7fd8ff', name: 'Viento', area: true }, { v: H.wind_gusts_10m, c: '#FFB340', name: 'Rachas', dash: true }], { i0, n, hours: true, unit: ' km/h', min: 0, h: 100 }))}
     ${M.wave_height ? dcard('Estado del mar', 'wave', `<div class="dkv">${kv('Ola máx.', n1(hmax) + ' m')}${kv('Ola mín.', n1(hmin) + ' m')}${kv('Periodo', per != null ? n0(per) + ' s' : '—')}${kv('Viene del', wvDir != null ? sect(wvDir) : '—')}${kv('Mar de fondo', swell != null ? `${n1(swell)} m${swp ? ' · ' + n0(swp) + ' s' : ''}` : '—')}${kv('Estado', seaState(hmax))}</div>` + dChart(ctx, [{ v: M.wave_height, c: '#7fd8ff', name: 'Ola', area: true }], { i0, n, hours: true, unit: ' m', dec: 1, min: 0, h: 90 })) : ''}
@@ -1362,6 +1380,7 @@ async function renderMareas(v) {
   }
   const ctx = state.ctx;
   const futureDays = ctx.days.filter((d) => d.key >= dayKey()).slice(0, 7);
+  if (!futureDays.length) { v.innerHTML = '<div class="empty"><div class="big">' + gl('signal') + '</div><b>Parte caducado</b>Conéctate para bajar el de esta semana.</div>'; return; }
   if (!state.tideDay || !futureDays.some((d) => d.key === state.tideDay)) state.tideDay = futureDays[0].key;
   const d = ctx.dayBy[state.tideDay];
   const ill = d.ill, tk = tideKindAt(d.mid);
@@ -1407,14 +1426,15 @@ async function renderMareas(v) {
     const t = e.target.closest('[data-tday]');
     if (t) { state.tideDay = t.dataset.tday; haptic(); renderMareas(v); }
   };
-  scrubChart(ctx, d);
+  scrubChart(ctx, d, v);
   state.rendered.mareas = true;
 }
 function tideChartSVG(ctx, d) {
   const W = 340, Hh = 190, pt = 26, pb = 22;
   const start = d.mid.getTime(), end = start + 864e5;
-  const idx = ctx.T.map((t, i) => [t.getTime(), i]).filter(([t]) => t >= start - 3600e3 && t <= end + 3600e3).map(([, i]) => i);
-  const vals = idx.map((i) => ctx.lvl[i]).filter((v) => v != null);
+  // (1.5) la escala sale de la misma curva que se dibuja (cada 10 min) y la gráfica interactiva la reutiliza
+  const vals = [];
+  for (let m = 0; m <= 24 * 60; m += 10) { const v = levelAt(ctx, new Date(start + m * 60000)); if (v != null) vals.push(v); }
   if (!vals.length) return '';
   const lo = Math.min(...vals) - 0.08, hi = Math.max(...vals) + 0.08;
   const X = (t) => ((t - start) / 864e5) * W;
@@ -1432,16 +1452,17 @@ function tideChartSVG(ctx, d) {
   const ext = d.ext.map((e) => { const x = X(e.t), y = Y(e.h); const up = e.type === 'hi'; return `<circle cx="${x}" cy="${y}" r="4" fill="var(--bg2)" stroke="${up ? 'var(--tint)' : 'var(--orange)'}" stroke-width="2.5"/><text class="ext" x="${clamp(x, 18, W - 18)}" y="${up ? y - 10 : y + 18}" text-anchor="middle" fill="${up ? 'var(--tint)' : 'var(--orange)'}">${fmtHM(e.t)}</text>`; }).join('');
   const now = new Date();
   const nowL = now >= start && now <= end ? (() => { const v = levelAt(ctx, now); return `<line x1="${X(now)}" x2="${X(now)}" y1="${pt - 8}" y2="${Hh - pb}" stroke="var(--label)" stroke-width="1.2"/>${v != null ? `<circle cx="${X(now)}" cy="${Y(v)}" r="6" fill="var(--tint)" stroke="var(--bg2)" stroke-width="2.5"/>` : ''}`; })() : '';
-  return `<svg viewBox="0 0 ${W} ${Hh}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--tint)" stop-opacity=".45"/><stop offset="1" stop-color="var(--tint2)" stop-opacity=".04"/></linearGradient></defs>${night}${grid}${zero}<path d="${path}L${W},${Hh - pb}L0,${Hh - pb}Z" fill="url(#${id})"/><path d="${path}" stroke="var(--tint)" stroke-width="2.6" fill="none" stroke-linecap="round"/>${ext}${nowL}<g id="scrub" style="display:none"><line y1="${pt - 8}" y2="${Hh - pb}" stroke="var(--label2)" stroke-width="1" stroke-dasharray="2 2"/><circle r="5.5" fill="var(--bg2)" stroke="var(--label)" stroke-width="2"/></g></svg>`;
+  return `<svg viewBox="0 0 ${W} ${Hh}" data-lo="${lo}" data-hi="${hi}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--tint)" stop-opacity=".45"/><stop offset="1" stop-color="var(--tint2)" stop-opacity=".04"/></linearGradient></defs>${night}${grid}${zero}<path d="${path}L${W},${Hh - pb}L0,${Hh - pb}Z" fill="url(#${id})"/><path d="${path}" stroke="var(--tint)" stroke-width="2.6" fill="none" stroke-linecap="round"/>${ext}${nowL}<g id="scrub" style="display:none"><line y1="${pt - 8}" y2="${Hh - pb}" stroke="var(--label2)" stroke-width="1" stroke-dasharray="2 2"/><circle r="5.5" fill="var(--bg2)" stroke="var(--label)" stroke-width="2"/></g></svg>`;
 }
-function scrubChart(ctx, d) {
-  const box = $('#tchart');
+function scrubChart(ctx, d, root = document) {
+  // (1.5) busca dentro de su propia página: si se reabre deprisa, no coge la gráfica de la que se está cerrando
+  const box = [...root.querySelectorAll('#tchart')].pop();
   if (!box) return;
-  const svg = $('svg', box), g = $('#scrub', box), read = $('#tread');
-  if (!svg || !g) return;
+  const page = box.closest('.page, .sheet') || root;
+  const svg = $('svg', box), g = $('#scrub', box), read = [...page.querySelectorAll('#tread')].pop();
+  if (!svg || !g || !read) return;
   const W = 340, Hh = 190, pt = 26, pb = 22;
-  const vals = ctx.keys.map((k, i) => (k.startsWith(d.key) ? ctx.lvl[i] : null)).filter((v) => v != null);
-  const lo = Math.min(...vals) - 0.08, hi = Math.max(...vals) + 0.08;
+  const lo = +svg.dataset.lo, hi = +svg.dataset.hi;
   const Y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (Hh - pt - pb);
   const show = (e) => {
     const r = svg.getBoundingClientRect();
@@ -1457,7 +1478,7 @@ function scrubChart(ctx, d) {
     read.innerHTML = `<b>${fmtHM(t)}</b> · ${th(ctx, v)} · ${up ? 'subiendo ↑' : 'bajando ↓'}`;
   };
   svg.addEventListener('pointerdown', show);
-  svg.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType !== 'mouse') show(e); else show(e); });
+  svg.addEventListener('pointermove', show);
   svg.addEventListener('pointerleave', () => { g.style.display = 'none'; });
 }
 
@@ -1540,11 +1561,13 @@ function dChart(ctx, sets, { unit = '', dec = 0, min, max, h = 150, i0: from, n:
     return `${s.area ? `<path d="${d}L${last},100L${first},100Z" fill="${s.c}" opacity=".18"/>` : ''}<path class="dline" d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.dash ? 1.6 : 2.6}" ${s.dash ? 'stroke-dasharray="4 4"' : ''} stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
   }).join('');
   const id = 'c' + (++uid);
+  // (1.5) fuera las gráficas que ya no están en la página (cada una retenía su parte entero)
+  for (const k in chartReg) if (!document.querySelector(`[data-chart="${k}"]`)) delete chartReg[k];
   chartReg[id] = { ctx, sets, i0, n, unit, dec, lo, hi };
   const lab = (v) => (dec ? n1(v) : n0(v));
   const days = hours ? [0, 6, 12, 18].filter((hh) => hh < n).map((hh) => `<span style="left:${(hh / W * 100).toFixed(2)}%">${pad(+ctx.keys[i0 + hh].slice(11, 13))}h</span>`).join('')
     : ctx.days.map((d) => ({ x: X(d.mid) + 12, di: dayInfo(d.key) })).filter((x) => x.x > 2 && x.x < W - 2)
-    .map((x) => `<span style="left:${(x.x / W * 100).toFixed(2)}%">${x.di.rel === 'Hoy' ? 'Hoy' : x.di.rel === 'Mañana' ? 'Mañ' : x.di.wd}</span>`).join('');
+    .map((x) => `<span style="left:${(x.x / W * 100).toFixed(2)}%">${x.di.rel === 'Hoy' ? 'Hoy' : x.di.wd}</span>`).join('');
   const nowF = (Date.now() - ctx.T[i0]) / 3600e3 / W;
   const nowStyle = from == null ? '' : nowF >= 0 && nowF <= 1 ? `style="left:${(nowF * 100).toFixed(2)}%"` : 'hidden';
   return `<div class="dchart" data-chart="${id}">
@@ -1575,6 +1598,19 @@ function bindCharts(root) {
 const dcard = (title, icon, inner, cls = '') => `<div class="wcard in full dcard ${cls}"><h3 class="line">${ic(icon)} ${title}</h3>${inner}</div>`;
 const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
 const futureDays = (ctx) => ctx.days.filter((d) => d.key >= dayKey()).slice(0, 7);
+// (1.5) De hoy solo cuenta lo que queda: un buen rato que ya pasó no sirve ni para la nota ni para planear
+function aheadBest(ctx, d) {
+  if (d.key !== dayKey()) return d.best || [];
+  const h = +(ctx.keys[ctx.now] || '').slice(11, 13) || new Date().getHours();
+  if (d._abH !== h) { d._abH = h; d._ab = bestWindows(ctx, d.key, Math.max(5, h)); }
+  return d._ab;
+}
+const aheadMax = (ctx, d) => { const b = aheadBest(ctx, d); return b.length ? b[0].max : d.key === dayKey() ? ctx.scores[ctx.now].s : d.max; };
+function weekBest(ctx) {
+  let r = null;
+  for (const d of futureDays(ctx)) { const w = aheadBest(ctx, d)[0]; if (w && (!r || w.max > r.w.max)) r = { key: d.key, w }; }
+  return r;
+}
 const dayName = (key) => { const di = dayInfo(key); return di.rel || di.wd; };
 function dayAgg(ctx, arr, key, fn = Math.max) {
   const v = ctx.keys.map((k, i) => (k.startsWith(key) ? arr[i] : null)).filter((x) => x != null);
@@ -1810,7 +1846,9 @@ function makeMap(el, { center, zoom = 10, pins = [], onPin, selected, small = fa
   });
   placePins();
   requestAnimationFrame(draw);
-  new ResizeObserver(schedule).observe(el);
+  // (1.5) un mapa que ya no está en la página deja de observarse (antes cada ficha dejaba su observador vivo)
+  const ro = new ResizeObserver(() => { if (!el.isConnected) { ro.disconnect(); return; } schedule(); });
+  ro.observe(el);
   const unproj = (x, y) => { const s = 256 * 2 ** z; return [Math.atan(Math.sinh(Math.PI * (1 - 2 * y / s))) * 180 / Math.PI, x / s * 360 - 180]; };
   return { getCenter: () => unproj(cx, cy), setPins(p, sel) { pins = p; selected = sel; placePins(); }, center(lat, lon, nz) { if (nz) { z = nz; clearTiles(); } [cx, cy] = proj(lat, lon, z); placePins(); draw(); } };
 }
@@ -1863,7 +1901,8 @@ function renderSpots() {
     v.dataset.built = '1';
     state.map = makeMap($('#map', v), { center: [36.07, -5.55], zoom: 10, pins: [], onPin: (id) => openSpotSheet(id) });
     $('#spq', v).addEventListener('input', debounce((e) => { state.spotQ = e.target.value; renderSpots(); }, 140));
-    v.addEventListener('click', (e) => {
+    // (1.5) la vista se reconstruye al cambiar claro/oscuro: el manejador se pone una sola vez
+    if (!v.dataset.bound) v.dataset.bound = '1', v.addEventListener('click', (e) => {
       const f = e.target.closest('[data-f]');
       if (f) { state.spotFilter = f.dataset.f; haptic(); renderSpots(); return; }
       const so = e.target.closest('[data-sort]');
@@ -2074,7 +2113,7 @@ function openFishSheet(id) {
     </div>` : ''}
     ${f.consejo ? `<div class="callout g">${gl('sparkle', 'md')}<div>${esc(f.consejo)}</div></div>` : ''}
     ${mineC.length ? `<div class="sec-h">Tus capturas<span class="more" style="text-transform:none">${s ? s.n : mineC.length} en total</span></div><div class="group">${mineC.map(catchRow).join('')}</div>` : ''}
-    ${where.length ? `<div class="sec-h">Dónde pescarla<span class="more" style="text-transform:none">${where.length} pesqueros</span></div><div class="fmap-w"><div class="map" id="fmap"></div></div><div class="chips" style="flex-wrap:wrap;padding-top:10px">${where.map((x) => { const q = spotLive(x, state.ctx); return `<button class="chip" data-spot="${x.id}">${q != null ? `<span class="cq" style="background:${scoreColor(q)}">${n1(q)}</span>` : tipoIc(x, 'xs')} ${esc(x.nombre)}</button>`; }).join('')}</div>` : ''}
+    ${where.length ? `<div class="sec-h">Dónde pescarla<span class="more" style="text-transform:none">${where.length} pesqueros</span></div><div class="fmap-w"><div class="map" id="fmap"></div></div><div class="chips fwhere" style="flex-wrap:wrap;padding-top:10px">${where.map((x) => ({ x, q: spotLive(x, state.ctx) })).sort((a, b) => (b.q ?? -1) - (a.q ?? -1)).map(({ x, q }, j) => `<button class="chip${j >= 8 ? ' xtra' : ''}" data-spot="${x.id}">${q != null ? `<span class="cq" style="background:${scoreColor(q)}">${n1(q)}</span>` : tipoIc(x, 'xs')} ${esc(x.nombre)}</button>`).join('')}${where.length > 8 ? `<button class="chip fw-more" data-fwmore>Ver los ${where.length}</button>` : ''}</div>` : ''}
     ${f.fuenteTalla && !f.prohibida ? `<div class="sec-f">Talla: ${esc(f.fuenteTalla)}.</div>` : ''}
     ${f.prohibida && f.id !== 'atun-rojo' ? '' : `<div style="padding:20px 16px 0"><button class="btn" data-add="1">${ic('plus', 'sm')} Apuntar captura</button></div>`}`,
     onOpen: (el) => {
@@ -2172,13 +2211,15 @@ function renderDiario() {
 }
 // Lista del Diario con búsqueda y orden: por días (con el total de cada día), por talla o agrupada por especie
 function diarioListHTML(all) {
-  const q = norm(state.dq || '');
+  // (1.5) con menos de 3 capturas no hay buscador: tampoco filtro escondido que no se pueda borrar
+  const q = all.length < 3 ? '' : norm(state.dq || '');
   const list = q ? all.filter((c) => norm(`${(fishById(c.sp) || {}).nombre || c.sp} ${spotById(c.spot).nombre} ${c.cebo || ''} ${c.who || ''}`).includes(q)) : all;
   if (!list.length) return `<div class="sec-f" style="padding-top:16px">Nada con «${esc(state.dq)}».</div>`;
   const sort = state.dsort || 'fecha';
   if (sort === 'talla') {
     const s = list.filter((c) => c.cm).sort((a, b) => b.cm - a.cm);
-    return `<div class="sec-h">Por talla<span class="more" style="text-transform:none">${s.length} medidas</span></div><div class="group rankc">${s.map((c, k) => `<div class="rk-w"><span class="rk-pos ${k < 3 ? 'p' + (k + 1) : ''}">${k + 1}</span>${catchRow(c)}</div>`).join('')}</div>`;
+    if (!s.length) return '<div class="sec-f" style="padding-top:16px">Aún no has medido ninguna. Apunta la talla al guardar la captura.</div>';
+    return `<div class="sec-h">Por talla<span class="more" style="text-transform:none">${s.length} ${s.length === 1 ? 'medida' : 'medidas'}</span></div><div class="group rankc">${s.map((c, k) => `<div class="rk-w"><span class="rk-pos ${k < 3 ? 'p' + (k + 1) : ''}">${k + 1}</span>${catchRow(c)}</div>`).join('')}</div>`;
   }
   if (sort === 'especie') {
     const by = {};
@@ -2228,6 +2269,7 @@ function statsHTML() {
   const pieces = catches.reduce((a, c) => a + (c.n || 1), 0);
   const days = new Set(catches.map((c) => c.t.slice(0, 10))).size;
   const kg = catches.filter((c) => c.keep).reduce((a, c) => a + (c.g || 0) * (c.n || 1), 0) / 1000;
+  const keptN = catches.filter((c) => c.keep).reduce((a, c) => a + (c.n || 1), 0); // (1.5) sin pesos apuntados, piezas en vez de «0,0 kg»
   const count = (key) => { const m = {}; catches.forEach((c) => { const k = key(c); if (k) m[k] = (m[k] || 0) + (c.n || 1); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
   const bySp = count((c) => c.sp).slice(0, 8);
   const bySpot = count((c) => c.spot).slice(0, 5);
@@ -2243,7 +2285,7 @@ function statsHTML() {
   const rank = ppl.map((p) => { const mine = catches.filter((c) => (c.who || S.yo) === p); return { p, n: mine.reduce((a, c) => a + (c.n || 1), 0), big: mine.reduce((a, c) => (c.cm > (a ? a.cm : 0) ? c : a), null) }; }).filter((r) => r.n).sort((a, b) => b.n - a.n);
   const records = {};
   catches.forEach((c) => { if (c.cm && (!records[c.sp] || c.cm > records[c.sp].cm)) records[c.sp] = c; });
-  return `<div class="stats"><div class="stat"><div class="k">Piezas</div><div class="val">${pieces}</div></div><div class="stat"><div class="k">Días</div><div class="val">${days}</div><div class="x">de pesca</div></div><div class="stat"><div class="k">A casa</div><div class="val">${n1(kg)}</div><div class="x">kg</div></div></div>
+  return `<div class="stats"><div class="stat"><div class="k">Piezas</div><div class="val">${pieces}</div></div><div class="stat"><div class="k">Días</div><div class="val">${days}</div><div class="x">de pesca</div></div><div class="stat"><div class="k">A casa</div>${kg ? `<div class="val">${n1(kg)}</div><div class="x">kg</div>` : `<div class="val">${keptN}</div><div class="x">${keptN === 1 ? 'pieza' : 'piezas'}</div>`}</div></div>
   ${rank.length > 1 ? `<div class="sec-h">Ranking de la peña</div><div class="group" style="padding:0 16px"><div class="podium">${rank.map((r, k) => `<div class="pr"><span class="medal">${gl(['medal1', 'medal2', 'medal3'][k] || 'fish')}</span><div style="flex:1"><div style="font-weight:600">${esc(r.p)}</div><div style="font-size:13px;color:var(--label2)">${r.big ? `Mayor: ${esc((fishById(r.big.sp) || {}).nombre || '')} de ${r.big.cm} cm` : ''}</div></div><b style="font-family:var(--round);font-size:20px">${r.n}</b></div>`).join('')}</div></div>` : ''}
   ${activityHTML(catches)}
   ${condHTML(catches, bars)}
@@ -2359,9 +2401,9 @@ function openCatchForm(pre = {}) {
       $('#cf-file', el).onchange = async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        try { photoBlob = await compress(file); photoChanged = true; const u = URL.createObjectURL(photoBlob); $('#cf-photo', el).insertAdjacentHTML('afterbegin', `<img src="${u}" alt="">`); } catch (er) { toast('No se pudo leer la foto', 'warn'); }
+        try { photoBlob = await compress(file); photoChanged = true; const u = URL.createObjectURL(photoBlob); $$('#cf-photo img', el).forEach((im) => { if (im.src.startsWith('blob:') && ![...photoURLs.values()].includes(im.src)) URL.revokeObjectURL(im.src); im.remove(); }); $('#cf-photo', el).insertAdjacentHTML('afterbegin', `<img src="${u}" alt="">`); } catch (er) { toast('No se pudo leer la foto', 'warn'); }
       };
-      if (edit && edit.photo) { const u = await photoURL(edit.id); if (u) $('#cf-photo', el).insertAdjacentHTML('afterbegin', `<img src="${u}" alt="">`); }
+      if (edit && edit.photo) photoURL(edit.id).then((u) => { if (u && el.isConnected) $('#cf-photo', el).insertAdjacentHTML('afterbegin', `<img src="${u}" alt="">`); }); // (1.5) sin esperar: Guardar responde desde el primer toque
       el.addEventListener('click', (e) => {
         const pf = e.target.closest('[data-pickf]');
         if (pf) {
@@ -2385,7 +2427,7 @@ function openCatchForm(pre = {}) {
         if (!confirm('¿Borrar esta captura?')) return;
         catches = catches.filter((x) => x.id !== edit.id); saveC();
         if (edit.photo) idb.del(edit.id).catch(() => {});
-        while (sheets.length) closeSheet();
+        closeAllSheets();
         renderDiario(); toast('Captura borrada', 'trash');
       };
       $('[data-act="right"]', el).onclick = async () => {
@@ -2402,11 +2444,11 @@ function openCatchForm(pre = {}) {
           spot: sp.id, t: $('#cf-t', el).value || nowLocalInput(), cebo: $('#cf-cebo', el).value.trim(), tec: $('#cf-tec', el).value,
           notas: $('#cf-notas', el).value.trim(), photo: edit ? edit.photo : false, cond: edit ? edit.cond : snapshot(sp.id),
         };
-        if (photoChanged && photoBlob) { try { await idb.put(rec.id, photoBlob); rec.photo = true; photoURLs.delete(rec.id); } catch (er) { toast('La foto no se pudo guardar', 'warn'); } }
+        if (photoChanged && photoBlob) { try { await idb.put(rec.id, photoBlob); rec.photo = true; if (photoURLs.has(rec.id)) URL.revokeObjectURL(photoURLs.get(rec.id)); photoURLs.delete(rec.id); } catch (er) { toast('La foto no se pudo guardar', 'warn'); } }
         const isNew = !catches.some((x) => x.sp === rec.sp && x.id !== rec.id);
         if (edit) catches = catches.map((x) => (x.id === rec.id ? rec : x)); else catches.push(rec);
         saveC();
-        while (sheets.length) closeSheet();
+        closeAllSheets();
         state.diarioSeg = rec.keep ? 'casa' : 'pescados';
         if (state.tab !== 'diario') goTab('diario'); else renderDiario();
         toast(edit ? 'Captura actualizada' : `${f.nombre} apuntada`);
@@ -3356,7 +3398,7 @@ function openProfile(other) {
         if (b.dataset.pf === 'edit') openEditProfile(() => refresh(el));
         if (b.dataset.pf === 'add') openTrophyPicker(() => refresh(el));
         if (b.dataset.pf === 'colegas') openPena();
-        if (b.dataset.pf === 'pena') { while (sheets.length) closeSheet(); state.diarioSeg = 'pena'; goTab('diario'); }
+        if (b.dataset.pf === 'pena') { closeAllSheets(); state.diarioSeg = 'pena'; goTab('diario'); }
         if (b.dataset.pf === 'share') share(`Mi perfil de pescador en TPTV: búscame como @${Pena.username} y únete a mi peña.\n${inviteLink(Pena.username)}`);
         if (b.dataset.pf === 'login') { closeSheet(); openAuth('register'); }
         if (b.dataset.tr) openTrophyMenu(+b.dataset.tr, () => refresh(el));
@@ -3592,7 +3634,7 @@ function share(text, files = []) {
 function planText(key) {
   const ctx = state.ctx;
   const d = ctx.dayBy[key], di = dayInfo(key);
-  const b = d.best[0];
+  const b = aheadBest(ctx, d)[0];
   const i = b ? b.start : ctx.keys.findIndex((k) => k.startsWith(key + 'T08'));
   const H = ctx.H, M = ctx.M;
   const ill = d.ill;
@@ -3615,9 +3657,9 @@ function openPlan(key0) {
   const ctx = state.ctx;
   if (!ctx) return;
   const days = ctx.days.filter((d) => d.key >= dayKey()).slice(0, 7);
-  let key = key0 || (days.slice(0, 3).sort((a, b) => b.max - a.max)[0] || days[0]).key;
+  let key = key0 || (days.slice(0, 3).sort((a, b) => aheadMax(ctx, b) - aheadMax(ctx, a))[0] || days[0]).key;
   const draw = (el) => {
-    $('#plan-days', el).innerHTML = days.map((d) => { const di = dayInfo(d.key); return `<button class="dpill ${d.key === key ? 'on' : ''}" data-pday="${d.key}"><span class="w">${di.rel === 'Hoy' ? 'Hoy' : di.wd}</span><span class="n">${di.d}</span><span class="m" style="font-weight:700;color:${d.key === key ? '#fff' : scoreColor(d.max)}">${n1(d.max)}</span></button>`; }).join('');
+    $('#plan-days', el).innerHTML = days.map((d) => { const di = dayInfo(d.key); return `<button class="dpill ${d.key === key ? 'on' : ''}" data-pday="${d.key}"><span class="w">${di.rel === 'Hoy' ? 'Hoy' : di.wd}</span><span class="n">${di.d}</span><span class="m" style="font-weight:700;color:${d.key === key ? '#fff' : scoreColor(aheadMax(ctx, d))}">${n1(aheadMax(ctx, d))}</span></button>`; }).join('');
     $('#plan-txt', el).textContent = planText(key);
   };
   openSheet({
@@ -3722,9 +3764,10 @@ async function renderKit() {
     });
   }
   // Próxima salida: el mejor rato de la semana en tu pesquero, para preparar la lista con su fecha
-  const bd = state.ctx ? futureDays(state.ctx).filter((d) => d.best && d.best[0]).sort((a, b) => b.max - a.max)[0] : null;
+  const bw = state.ctx ? weekBest(state.ctx) : null;
   const ready = local.reduce((a, l) => a + kitStats(l).d, 0);
-  $('#k-hero', v).innerHTML = tabHero({ cover: 'alba', kicker: 'Próxima salida', title: bd ? `${cap(dayName(bd.key))} · ${fmtHM(bd.best[0].from)}–${fmtHM(bd.best[0].to)}` : 'Que no falte nada', sub: bd ? `El mejor rato de la semana en ${esc(state.ctx.sp.nombre)}: ${n1(bd.max)} de 10` : 'Prepara la lista antes de salir y compártela con tu peña.', stats: [[local.length + (logged ? cached.length : 0), 'listas'], [ready, 'cosas listas']], cta: `<button class="th-btn" data-k="plan" data-date="${bd ? bd.key : ''}">Preparar la lista ${chev}</button>` });
+  const nL = local.length + (logged ? cached.length : 0);
+  $('#k-hero', v).innerHTML = tabHero({ cover: 'alba', kicker: 'Próxima salida', title: bw ? `${cap(dayName(bw.key))} · ${fmtHM(bw.w.from)}–${fmtHM(bw.w.to)}` : 'Que no falte nada', sub: bw ? `El mejor rato de la semana en ${esc(state.ctx.sp.nombre)}: ${n1(bw.w.max)} de 10` : 'Prepara la lista antes de salir y compártela con tu peña.', stats: [[nL, nL === 1 ? 'lista' : 'listas'], [ready, ready === 1 ? 'cosa lista' : 'cosas listas']], cta: `<button class="th-btn" data-k="plan" data-date="${bw ? bw.key : ''}">Preparar la lista ${chev}</button>` });
   $('#k-note', v).innerHTML = logged ? '' : `<div class="callout b" style="margin-top:16px">${ic('users')}<div><b>Listas con tu peña.</b> Entra en tu cuenta para hacer listas compartidas: cada colega ve lo que falta y marca lo que lleva.<div style="margin-top:10px"><button class="btn small" data-k="login">Entrar o crear cuenta</button></div></div></div>`;
   draw(logged ? cached : [], logged);
   if (!logged) return;
@@ -3766,8 +3809,8 @@ function kitDayHTML(l) {
   if (!k) return '';
   const di = dayInfo(l.date), sp = spotById(k.spotId);
   if (!k.d) return `<div class="kday"><span class="kd-when">${whenTxt(k.n)}</span><div class="grow"><b>${esc(di.rel || cap(di.wdl))} ${di.d} ${di.mes}</b><small>${esc(sp.nombre)}${k.n >= 0 && k.n < 7 ? ' · parte en el pesquero' : ''}</small></div>${k.n >= 0 && k.n < 7 ? '<button class="btn small" data-kl="parte">Ver parte</button>' : ''}</div>`;
-  const b = k.d.best[0];
-  return `<div class="kday has"><div class="kd-sc" style="background:${scoreColor(k.d.max)}">${n1(k.d.max)}</div><div class="grow"><b>${whenTxt(k.n)} · ${verdict(k.d.max)}</b><small>${b ? `Mejor rato ${fmtHM(b.from)}–${fmtHM(b.to)} · ` : ''}${esc(wx(k.d.code).t)} · ${n0(k.d.tmin)}–${n0(k.d.tmax)}° · viento ${n0(k.d.wmax)} km/h${k.d.rain ? ` · lluvia ${k.d.rain} %` : ''}</small></div><button class="btn small" data-kl="dia">Ver día</button></div>`;
+  const b = aheadBest(state.ctx, k.d)[0], mx = aheadMax(state.ctx, k.d);
+  return `<div class="kday has"><div class="kd-sc" style="background:${scoreColor(mx)}">${n1(mx)}</div><div class="grow"><b>${whenTxt(k.n)} · ${verdict(mx)}</b><small>${b ? `Mejor rato ${fmtHM(b.from)}–${fmtHM(b.to)} · ` : ''}${esc(wx(k.d.code).t)} · ${n0(k.d.tmin)}–${n0(k.d.tmax)}° · viento ${n0(k.d.wmax)} km/h${k.d.rain ? ` · lluvia ${k.d.rain} %` : ''}</small></div><button class="btn small" data-kl="dia">Ver día</button></div>`;
 }
 // Todas las cosas de las plantillas, para autocompletar al escribir
 const KIT_ALL = () => [...new Set(Object.values(KIT_TPL).flatMap((x) => Object.values(x.items).flat()).concat(D.kit.flatMap((g) => g.items)))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -3867,7 +3910,10 @@ function openList(id, remote) {
       if (remote) {
         kitPoll = setInterval(async () => {
           if (document.visibilityState !== 'visible' || !el.isConnected) return;
-          try { const r = await Pena.getList(id); if ((r.updated || 0) > (l.updated || 0)) { l = r; LS.set('lists.r', LS.get('lists.r', []).map((x) => (x.id === id ? l : x))); draw(el); } } catch (e) { /* sin red */ }
+          // (1.5) si estás escribiendo, no se repinta (se perdía el texto); y se compara el contenido, no relojes de móviles distintos
+          const fo = document.activeElement;
+          if (fo && el.contains(fo) && fo.matches('input, textarea')) return;
+          try { const r = await Pena.getList(id); const sig = (x) => JSON.stringify([x.title, x.date, x.spot, x.items]); if (sig(r) !== sig(l) && (r.updated || 0) >= (l.updated || 0) - 120e3) { l = r; LS.set('lists.r', LS.get('lists.r', []).map((x) => (x.id === id ? l : x))); draw(el); } } catch (e) { /* sin red */ }
         }, 6000);
       }
       el.addEventListener('click', async (e) => {
@@ -3907,8 +3953,8 @@ function openList(id, remote) {
           const iid = newId(); l.items[iid] = { t, c: $('#k-cat', el).value, d: false, by: '', w: '', o: Date.now() };
           l.updated = Date.now(); draw(el); persist(iid); $('#k-new', el).focus(); return;
         }
-        if (a === 'dia') { while (sheets.length) closeSheet(); goTab('hoy'); setTimeout(() => openDaySheet(l.date), 350); return; }
-        if (a === 'parte') { while (sheets.length) closeSheet(); setSpot(l.spot || S.spot); toast('Cargando el parte de ese pesquero', 'clock'); return; }
+        if (a === 'dia') { closeAllSheets(); goTab('hoy'); setTimeout(() => openDaySheet(l.date), 350); return; }
+        if (a === 'parte') { closeAllSheets(); setSpot(l.spot || S.spot); toast('Cargando el parte de ese pesquero', 'clock'); return; }
         if (a === 'wa') { share(kitText(l)); return; }
         if (a === 'dup') {
           const items = {};
@@ -3995,7 +4041,7 @@ function openNewList(pre = {}) {
     title: 'Nueva lista',
     left: 'Cancelar',
     right: 'Crear',
-    body: `<div class="group form" style="margin-top:8px"><label class="cell"><span class="t">Nombre</span><input id="nl-t" maxlength="40" placeholder="Sábado en Getares"></label></div>
+    body: `<div class="group form" style="margin-top:8px"><label class="cell"><span class="t">Nombre</span><input id="nl-t" maxlength="40" placeholder="Mi lista"></label></div>
       <div class="sec-h">Qué vas a hacer</div><div class="chips wrap" id="nl-tpl">${Object.entries(KIT_TPL).map(([k, x]) => `<button class="chip ${st.tpl.has(k) ? 'on' : ''}" data-tpl="${k}">${x.n}</button>`).join('')}</div>
       <div class="sec-f">Se rellena sola con lo típico de cada modalidad. Luego quitas o añades lo que quieras.</div>
       ${days.length ? `<div class="sec-h">Cuándo</div><div class="chips" id="nl-d"><button class="chip ${st.date ? '' : 'on'}" data-d="">Sin fecha</button>${days.map((d) => `<button class="chip ${st.date === d.key ? 'on' : ''}" data-d="${d.key}">${dayName(d.key)} ${dayInfo(d.key).d}</button>`).join('')}</div><div class="sec-f">Con fecha te sugiere lo que pide el parte de ese día.</div>` : ''}
@@ -4004,16 +4050,21 @@ function openNewList(pre = {}) {
       ${logged ? `<button class="kshare" data-nl="friends">${ic('users', 'sm')}<span><b id="nl-fr">Solo yo</b><small>Elige colegas de tu peña para hacerla juntos</small></span>${chev}</button>` : `<div class="sec-f">Entra en tu cuenta (Diario → Peña) para hacer listas con tus colegas.</div>`}`,
     onOpen: (el) => {
       $('[data-act="left"]', el).onclick = () => closeSheet();
+      // El nombre de ejemplo sigue a lo elegido («Jueves en Getares») y el día marcado siempre queda a la vista
+      const autoName = () => { const di = st.date ? dayInfo(st.date) : null, s = $('#nl-s', el).value; return di ? `${cap(di.rel || di.wdl)}${s ? ' en ' + spotById(s).nombre : ''}` : 'Mi lista'; };
+      const paintName = () => { $('#nl-t', el).placeholder = autoName(); };
+      const showDay = () => { const on = $('#nl-d .chip.on', el); if (on) on.parentElement.scrollLeft = Math.max(0, on.offsetLeft - 16); };
+      paintName(); requestAnimationFrame(showDay);
+      $('#nl-s', el).addEventListener('change', paintName);
       el.addEventListener('click', (e) => {
         const t = e.target.closest('[data-tpl]');
         if (t) { const k = t.dataset.tpl; if (st.tpl.has(k)) st.tpl.delete(k); else st.tpl.add(k); t.classList.toggle('on'); haptic(); return; }
         const d = e.target.closest('[data-d]');
-        if (d) { st.date = d.dataset.d; $$('[data-d]', el).forEach((x) => x.classList.toggle('on', x === d)); haptic(); return; }
+        if (d) { st.date = d.dataset.d; $$('[data-d]', el).forEach((x) => x.classList.toggle('on', x === d)); paintName(); haptic(); return; }
         if (e.target.closest('[data-nl="friends"]')) openFriendPicker([], (sel) => { st.friends = sel; $('#nl-fr', el).textContent = sel.length ? sel.map((x) => '@' + x.u).join(', ') : 'Solo yo'; });
       });
       $('[data-act="right"]', el).onclick = async () => {
-        const di = st.date ? dayInfo(st.date) : null;
-        const title = $('#nl-t', el).value.trim() || (di ? `${cap(di.rel || di.wdl)}${$('#nl-s', el).value ? ' en ' + spotById($('#nl-s', el).value).nombre : ''}` : 'Mi lista');
+        const title = $('#nl-t', el).value.trim() || autoName();
         const items = itemsFrom(st.tpl.size ? [...st.tpl] : ['base']);
         const spot = $('#nl-s', el).value;
         const btn = $('[data-act="right"]', el);
@@ -4084,11 +4135,11 @@ function openSettings() {
         const k = a.dataset.a;
         if (k === 'spot') openSpotPicker();
         if (k === 'pena') openPena();
-        if (k === 'pena-on') { while (sheets.length) closeSheet(); state.diarioSeg = 'pena'; goTab('diario'); }
+        if (k === 'pena-on') { closeAllSheets(); state.diarioSeg = 'pena'; goTab('diario'); }
         if (k === 'push') enablePush();
         if (k === 'perfil') { closeSheet(); setTimeout(() => openProfile(), 300); }
         if (k === 'news') openNews();
-        if (k === 'onb') { while (sheets.length) closeSheet(); setTimeout(openOnboarding, 300); }
+        if (k === 'onb') { closeAllSheets(); setTimeout(openOnboarding, 300); }
         if (k === 'mark') { closeSheet(); setTimeout(() => openMarkForm(), 300); }
         if (k === 'kit') openKit();
         if (k === 'normas') openNormas();
@@ -4107,7 +4158,8 @@ const blobToData = (b) => new Promise((res) => { const r = new FileReader(); r.o
 async function exportBackup() {
   const photos = {};
   for (const c of catches) if (c.photo) { try { const b = await idb.get(c.id); if (b) photos[c.id] = await blobToData(b); } catch (e) { /* sin foto */ } }
-  const data = { app: 'TPTV', v: 1, fecha: new Date().toISOString(), settings: S, catches, kit: LS.get('kit', null), photos };
+  // (1.5) también las listas, las marcas propias, las notas de cada pesquero y el perfil
+  const data = { app: 'TPTV', v: 2, fecha: new Date().toISOString(), settings: S, catches, kit: LS.get('kit', null), lists: LS.get('lists', null), myspots: MY, spotNotes: LS.get('spotNotes', {}), profile: PROFILE, photos };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const name = `tptv-copia-${dayKey()}.json`;
   const file = new File([blob], name, { type: 'application/json' });
@@ -4122,13 +4174,19 @@ async function importBackup(file) {
   try {
     const data = JSON.parse(await file.text());
     if (data.app !== 'TPTV' || !Array.isArray(data.catches)) throw new Error('formato');
-    if (!confirm(`La copia tiene ${data.catches.length} capturas. ¿Añadirlas a tu diario?`)) return;
+    const extra = [Array.isArray(data.myspots) && data.myspots.length ? `, ${data.myspots.length} `+(data.myspots.length === 1 ? 'marca' : 'marcas') : '', Array.isArray(data.lists) && data.lists.length ? `, ${data.lists.length} `+(data.lists.length === 1 ? 'lista' : 'listas') : ''].join('');
+    if (!confirm(`La copia tiene ${data.catches.length} ${data.catches.length === 1 ? 'captura' : 'capturas'}${extra}. ¿Añadirlo a lo que ya tienes?`)) return;
     const have = new Set(catches.map((c) => c.id));
     for (const c of data.catches) if (!have.has(c.id)) catches.push(c);
     for (const [id, du] of Object.entries(data.photos || {})) { const b = await (await fetch(du)).blob(); await idb.put(id, b); }
     if (data.settings) { S.colegas = [...new Set([...S.colegas, ...(data.settings.colegas || [])])]; S.favs = [...new Set([...S.favs, ...(data.settings.favs || [])])]; saveS(); }
     if (data.kit) LS.set('kit', data.kit);
+    if (Array.isArray(data.myspots)) { for (const m of data.myspots) if (m && m.id && isFinite(m.lat) && !MY.some((x) => x.id === m.id)) { MY.push(m); if (!D.spots.some((s) => s.id === m.id)) D.spots.push(m); } saveMy(); }
+    if (Array.isArray(data.lists)) { const L = kitLocal(), ids = new Set(L.map((l) => l.id)); saveLocal([...L, ...data.lists.filter((l) => l && l.id && !ids.has(l.id))]); }
+    if (data.spotNotes && typeof data.spotNotes === 'object') LS.set('spotNotes', { ...data.spotNotes, ...LS.get('spotNotes', {}) });
+    if (data.profile && typeof data.profile === 'object' && !PROFILE.name && !PROFILE.avatar) { PROFILE = Object.assign(PROFILE, data.profile); saveProfile(); }
     saveC();
+    for (const k in lastSig) delete lastSig[k];
     toast('Copia restaurada');
     if (state.tab === 'diario') renderDiario();
   } catch (e) { toast('Ese archivo no es una copia de TPTV', 'warn'); }
@@ -4182,9 +4240,10 @@ function decideHTML(ctx) {
 function weekGridHTML(ctx) {
   const H0 = 5, H1 = 23, nowMs = Date.now();
   // Escala de la semana: así se ven las diferencias aunque todo esté bien (o todo mal)
-  const all = futureDays(ctx).flatMap((d) => { const r = []; for (let h = H0; h <= H1; h++) { const i = ctx.keys.indexOf(`T${pad(h)}:00`); if (i >= 0) r.push(ctx.scores[i].s); } return r; });
-  const lo = Math.min(...all), hi = Math.max(lo + 1.5, ...all);
-  const short = (key) => { const di = dayInfo(key); return di.rel === 'Hoy' ? 'Hoy' : di.rel === 'Mañana' ? 'Mañ' : di.wd; };
+  // (1.5) antes buscaba «T05:00» sin la fecha: la escala salía vacía y todas las casillas iban al máximo
+  const all = futureDays(ctx).flatMap((d) => { const r = []; for (let h = H0; h <= H1; h++) { const i = ctx.keys.indexOf(`${d.key}T${pad(h)}:00`); if (i >= 0 && ctx.T[i].getTime() + 3600e3 >= nowMs) r.push(ctx.scores[i].s); } return r; });
+  const lo = all.length ? Math.min(...all) : 0, hi = Math.max(lo + 1.5, ...all);
+  const short = (key) => { const di = dayInfo(key); return di.rel === 'Hoy' ? 'Hoy' : di.wd; };
   const rows = futureDays(ctx).map((d) => {
     let best = -1, bh = -1;
     const cells = [];
@@ -4195,14 +4254,16 @@ function weekGridHTML(ctx) {
       if (s != null && !past && s > best) { best = s; bh = h; }
       cells.push({ h, s, i, past });
     }
-    return `<button class="wk-row" data-day="${d.key}" aria-label="${esc(dayName(d.key))}"><span class="wk-d">${esc(short(d.key))}</span>${cells.map((c) => `<i class="${c.h === bh ? 'b' : ''}${c.i === ctx.now ? ' n' : ''}" style="background:${c.s == null ? 'transparent' : scoreColor(c.s)};opacity:${c.s == null ? 0 : c.past ? 0.14 : (0.22 + 0.78 * clamp((c.s - lo) / (hi - lo), 0, 1)).toFixed(2)}"></i>`).join('')}<span class="wk-v" style="color:${scoreColor(d.max)}">${n1(d.max)}</span></button>`;
+    const mx = aheadMax(ctx, d);
+    return `<button class="wk-row" data-day="${d.key}" aria-label="${esc(cap(dayInfo(d.key).rel || dayInfo(d.key).wdl))}: hasta ${n1(mx)}"><span class="wk-d">${esc(short(d.key))}</span>${cells.map((c) => `<i class="${c.h === bh ? 'b' : ''}${c.i === ctx.now ? ' n' : ''}" style="background:${c.s == null ? 'transparent' : scoreColor(c.s)};opacity:${c.s == null ? 0 : c.past ? 0.12 : (0.28 + 0.72 * clamp((c.s - lo) / (hi - lo), 0, 1)).toFixed(2)}"></i>`).join('')}<span class="wk-v" style="color:${scoreColor(mx)}">${n1(mx)}</span></button>`;
   }).join('');
   const axis = `<div class="wk-ax"><span></span>${[6, 9, 12, 15, 18, 21].map((h) => `<b style="grid-column:${h - H0 + 2}">${h}h</b>`).join('')}</div>`;
-  // El mejor rato de la semana (lo que antes daba la tarjeta de los 7 días)
-  const bd = futureDays(ctx).filter((d) => d.best && d.best[0]).sort((a, b) => b.best[0].max - a.best[0].max)[0];
-  const bdi = bd ? dayInfo(bd.key) : null;
-  const bestTxt = bd ? `Lo mejor: <b>${esc(bdi.rel ? bdi.rel.toLowerCase() : 'el ' + bdi.wdl)}, de ${fmtHM(bd.best[0].from)} a ${fmtHM(bd.best[0].to)}</b> (${n1(bd.best[0].max)}).` : '';
-  return `<div class="wcard full"><h3 class="line">${ic('cal')} Próximos 7 días<span class="h3-hint">toca un día</span></h3><div class="wk">${axis}${rows}</div><div class="foot">${bestTxt} Cuanto más intensa la casilla, mejor esa hora.</div></div>`;
+  // El mejor rato de la semana que aún no ha pasado
+  const bw = weekBest(ctx);
+  const bdi = bw ? dayInfo(bw.key) : null;
+  const bestTxt = bw ? `Lo mejor: <b>${esc(bdi.rel ? bdi.rel.toLowerCase() : 'el ' + bdi.wdl)}, de ${fmtHM(bw.w.from)} a ${fmtHM(bw.w.to)}</b> (${n1(bw.w.max)}).` : '';
+  const legend = `<div class="wk-leg"><span><i style="background:${scoreColor(4.5)}"></i>Floja</span><span><i style="background:${scoreColor(6)}"></i>Regular</span><span><i style="background:${scoreColor(7.5)}"></i>Buena</span><span><i style="background:${scoreColor(9)}"></i>Épica</span><span class="wk-leg-b"><i></i>Mejor hora</span></div>`;
+  return `<div class="wcard full"><h3 class="line">${ic('cal')} Próximos 7 días<span class="h3-hint"> toca un día</span></h3><div class="wk">${axis}${rows}</div>${legend}<div class="foot">${bestTxt}</div></div>`;
 }
 
 /* ---------- Tirar hacia abajo para actualizar el parte ---------- */
@@ -4229,7 +4290,7 @@ function weekGridHTML(ctx) {
     if (!go) { ind.style.opacity = 0; ind.style.transform = 'translate(-50%, 0)'; return; }
     busy = true; haptic();
     ind.classList.add('spin');
-    renderHoy(true).then(() => toast('Parte actualizado')).catch(() => {}).finally(() => { busy = false; ind.classList.remove('spin'); ind.style.opacity = 0; ind.style.transform = 'translate(-50%, 0)'; });
+    renderHoy(true).then((ok) => (ok ? toast('Parte actualizado') : toast('Sin conexión: no se pudo actualizar', 'warn'))).catch(() => {}).finally(() => { busy = false; ind.classList.remove('spin'); ind.style.opacity = 0; ind.style.transform = 'translate(-50%, 0)'; });
   });
 })();
 
@@ -4394,8 +4455,8 @@ function openOnboarding() {
     LS.set('onb', 2); LS.set('news', VERSION);
     el.classList.add('out');
     setTimeout(() => el.remove(), 450);
-    if (st.spot !== S.spot) setSpot(st.spot); else $$('.hoy-acts').forEach((a) => { a.outerHTML = topActs(); });
-    renderHoy(true).catch(() => {});
+    // (1.5) setSpot ya recarga «Hoy»: una sola petición del parte
+    if (st.spot !== S.spot) setSpot(st.spot); else { $$('.hoy-acts').forEach((a) => { a.outerHTML = topActs(); }); renderHoy(true).catch(() => {}); }
     if (acc) setTimeout(() => openAuth('register'), 400);
   };
   el.addEventListener('click', async (e) => {
@@ -4421,6 +4482,9 @@ function openOnboarding() {
 
 /* ---------- Novedades de esta versión ---------- */
 const NEWS = [
+  ['cal', 'La semana, bien medida', 'Las casillas de «Próximos 7 días» ya marcan qué horas son mejores, con leyenda. Y de hoy solo cuenta lo que queda.'],
+  ['shield', 'Más fina y más segura', 'Una veintena de fallos corregidos: la peña, las listas compartidas, el botón Atrás y el mapa sin cobertura.'],
+  ['lock', 'Copia completa', 'La copia de seguridad guarda también tus listas, tus marcas, las notas de cada sitio y tu perfil.'],
   ['sun', '«Hoy» más claro', '¿Salgo ahora? arriba del todo, los datos del momento en «Condiciones» y una sola semana. Lo demás, en «Personalizar».'],
   ['wave', 'Del cielo al mar', 'El fondo de «Hoy» baja del cielo al agua mientras lees. Logo y entrada nuevos, más rápidos.'],
   ['tide', 'Mareas de verdad', 'Horas, alturas y coeficiente como en tablademareas.com, del puerto más cercano a tu pesquero.'],
@@ -4432,7 +4496,7 @@ const NEWS = [
   ['cal', 'Calendario de pesca', 'Toda la semana hora a hora de un vistazo. Toca un día para ver su página completa.'],
   ['pin', 'Tus marcas', 'Guarda tus sitios secretos en el mapa, con su parte y su nota como cualquier pesquero.'],
   ['chart', 'Tu temporada', 'Calendario de días de pesca, mapa de capturas y con qué marea, luna y viento te pican más.'],
-  ['medal1', 'Perfil y peña nuevos', 'Portadas, marcos, 26 insignias, avisos de solicitudes, ranking y actividad de tus colegas.'],
+  ['medal1', 'Perfil y peña nuevos', 'Portadas, 26 insignias, avisos de solicitudes, ranking y actividad de tus colegas.'],
 ];
 function openNews() {
   LS.set('news', VERSION);
@@ -4623,7 +4687,7 @@ function todayFishHTML(ctx) {
   const top = list[0];
   return `<div class="wcard full tfw"><h3 class="line">${ic('fish')} Qué puede picar ahora</h3>
     <div class="tf-row">${list.map(({ f, why }, j) => `<button class="tf" data-fish="${f.id}" style="animation-delay:${(0.05 * Math.min(j, 6)).toFixed(2)}s"><span class="tf-img ${fotoURL(f) ? 'ph' : ''}">${fotoImg(f, 200)}${fishSVG(f)}</span><span class="tf-n ell">${esc(f.nombre)}</span><span class="tf-w ${why.length ? 'on' : ''}">${why.length ? esc(why[0]) : 'En temporada'}</span>${(f.cebos || [])[0] ? `<span class="tf-c ell">${esc(cap(f.cebos[0]))}</span>` : ''}</button>`).join('')}</div>
-    <div class="foot">${top.why.length ? `${esc(top.f.nombre)}: ${esc(top.f.consejo || top.f.momento)}` : `En temporada en ${MESL[+ctx.keys[ctx.now].slice(5, 7) - 1]} en ${esc(ctx.sp.nombre)}.`}</div></div>`;
+    <div class="foot">${top.why.length ? `<b>${esc(top.f.nombre)}.</b> ${esc(top.f.consejo || top.f.momento)}` : `En temporada en ${MESL[+ctx.keys[ctx.now].slice(5, 7) - 1]} en ${esc(ctx.sp.nombre)}.`}</div></div>`;
 }
 // Una hora por dentro: nota, por qué, viento, mar, marea, cielo y qué encaja; se pasa de hora con las flechas o deslizando
 function hourHTML(ctx, k, lo, hi) {
@@ -4757,7 +4821,7 @@ function spotFcHTML(c) {
   const days = c.days.filter((d) => d.key >= dayKey()).slice(0, 7);
   const wins = days.slice(0, 2).map((d) => { const di = dayInfo(d.key), b = (d.best || []).filter((x) => x.to > new Date())[0]; return b ? `<div class="sf-w"><span>${di.rel || cap(di.wd)}</span><b>${fmtHM(b.from)}–${fmtHM(b.to)}</b><i style="background:${scoreColor(b.max)}">${n1(b.max)}</i></div>` : ''; }).join('');
   return `<div class="sf-bars">${bars}</div><div class="sf-lab">${lab}</div>${wins ? `<div class="sf-ws">${wins}</div>` : ''}
-    <div class="sf-days">${days.map((d) => { const di = dayInfo(d.key); return `<div><span>${(di.rel || di.wd).slice(0, 3)}</span>${wx(d.code).e}<i style="background:${scoreColor(d.max)}">${n1(d.max)}</i></div>`; }).join('')}</div>`;
+    <div class="sf-days">${days.map((d) => { const di = dayInfo(d.key), m = aheadMax(c, d); return `<div><span>${di.rel === 'Hoy' ? 'Hoy' : di.wd}</span>${wx(d.code).e}<i style="background:${scoreColor(m)}">${n1(m)}</i></div>`; }).join('')}</div>`;
 }
 const ctxCache = {};
 async function spotCtx(s) {
@@ -4772,6 +4836,7 @@ async function spotCtx(s) {
 function openSpotSheet(id) {
   const s = spotById(id);
   if (!s) return;
+  if (s.unknown) { toast('Ese sitio no está en tu lista de pesqueros', 'warn'); return; }
   const ctx = state.ctx;
   const live = allNow && allNow.list[s.id];
   const sc = spotLive(s, ctx);
@@ -5007,5 +5072,7 @@ renderHoy();
   }, 2500);
 })();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Ficha del pez: «Ver los 39» despliega el resto de pesqueros (de entrada, los 8 mejores ahora)
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-fwmore]'); if (!b) return; b.parentElement.classList.add('all'); b.remove(); haptic(); });
 window.TPTVdebug = { state, buildCtx, fishSVG, get inbox() { return inbox; }, penaCache, pollPena, openInbox, renderPena };
 })();
