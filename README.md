@@ -81,9 +81,14 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
 ## Bueno saber
 
 - **Datos en vivo**: [Open-Meteo](https://open-meteo.com) (gratis, sin clave): viento, rachas, tiempo, presión,
-  oleaje, temperatura del agua, corriente y nivel del mar. Se actualizan cada 30 minutos.
-- **La marea es un modelo** (resolución ~8 km), no la tabla oficial: sirve para saber cuándo sube y baja, no para
-  navegar. Alturas medidas desde la bajamar más baja de la semana.
+  oleaje, temperatura del agua y corriente. Se actualizan cada 30 minutos.
+- **Mareas** (desde la 1.3.1): las mismas que [tablademareas.com](https://tablademareas.com/es/cadiz/algeciras). La app
+  lleva en `js/mareas.js` las constantes armónicas de 11 puntos de la costa (Caños de Meca, Barbate, Zahara, Punta
+  Paloma, Valdevaqueros, Tarifa, Algeciras, La Línea, Alcaidesa, Sotogrande y La Duquesa), ajustadas a sus tablas de
+  dic-2025 a ene-2027, y calcula en el móvil la marea de cualquier día, sin internet. Comprobado con meses que no
+  entraron en el ajuste: horas con 1-2 min de diferencia (máx. 5) y alturas iguales a la décima en más del 90 % de los
+  casos. Alturas sobre el nivel medio del mar, como en esa web; coeficiente igual o a 1 punto. Cada pesquero usa el
+  punto más cercano. No sirve para navegar.
 - **Sol, luna y solunar** se calculan en el propio móvil.
 - **Mapa**: satélite de Esri y mapa de OpenStreetMap (botón de capas).
 - **Tus datos** (capturas, fotos, peña, favoritos) viven solo en ese móvil. Ajustes → *Guardar copia de seguridad* de
@@ -91,4 +96,4 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
 - **Normativa**: resumen orientativo. Manda siempre lo que publique el BOJA/BOE vigente, y en el Parque Natural del
   Estrecho comprueba la zonificación del Decreto 130/2024 antes de pescar en una zona nueva.
 - Cuando cambies algún archivo y lo subas, la app se actualiza sola al abrirla (a veces hace falta abrirla dos veces).
-  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v16` → `tptv-v17`).
+  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v17` → `tptv-v18`).
