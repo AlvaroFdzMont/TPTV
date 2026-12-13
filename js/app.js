@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const D = window.TPTV;
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4385,12 +4385,6 @@ const AQ_SEG = {
   cefa: { cuts: [-12, 212], amp: [0], lag: 0 },
 };
 const aqKind = (f) => { const fo = f.forma || 'esparido'; return fo === 'anguila' ? 'anguila' : fo === 'plano' || fo === 'raya' ? 'plano' : ['calamar', 'sepia', 'pulpo'].includes(fo) ? 'cefa' : 'pez'; };
-function aqDefs() {
-  if (document.getElementById('aq-clips')) return;
-  let s = '';
-  for (const [k, g] of Object.entries(AQ_SEG)) g.cuts.slice(0, -1).forEach((x, i) => { const x0 = i ? x - 0.6 : x, x1 = g.cuts[i + 1] + 0.6; s += `<clipPath id="aqc-${k}-${i}" clipPathUnits="userSpaceOnUse"><rect x="${x0}" y="-12" width="${x1 - x0}" height="124"/></clipPath>`; });
-  document.body.insertAdjacentHTML('beforeend', `<svg id="aq-clips" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>${s}</defs></svg>`);
-}
 // Lo que nada: tus capturas «a casa», de la más reciente a la más antigua (hasta 3 por captura y 12 en total)
 function aqItems() {
   const mine = catches.filter((c) => c.keep && (c.who || S.yo) === S.yo).sort((a, b) => (a.t < b.t ? 1 : -1));
@@ -4399,16 +4393,34 @@ function aqItems() {
   const pieces = mine.reduce((a, c) => a + (c.n || 1), 0);
   return { out, pieces, more: pieces - out.length, nsp: new Set(mine.map((c) => c.sp)).size, big: mine.reduce((a, c) => ((c.cm || 0) > (a ? a.cm || 0 : 0) ? c : a), null) };
 }
-function aqFishHTML({ c, k }, far) {
+// Imagen del pez para la pecera: su dibujo con una sombra suave, en un SVG independiente (blob) que el navegador
+// rasteriza una sola vez. Mismo encuadre que la caja del pez (-12 -12 224 124) para que las rodajas casen.
+const aqImgs = new Map();
+function aqImg(f) {
+  const key = fishKey(f);
+  if (!aqImgs.has(key)) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 224 124" width="672" height="372"><defs><filter id="aqsh" x="-8%" y="-8%" width="116%" height="130%"><feDropShadow dx="0" dy="2.6" stdDeviation="2.2" flood-color="#00141f" flood-opacity=".3"/></filter></defs><g filter="url(#aqsh)">${fishMarkup(f).replace('<svg ', '<svg width="200" height="100" ')}</g></svg>`;
+    aqImgs.set(key, URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })));
+  }
+  return aqImgs.get(key);
+}
+function aqFishHTML({ c, k }) {
   const f = fishById(c.sp) || { id: c.sp, nombre: c.sp, forma: 'esparido' };
   fishSVG(f);
   const kind = aqKind(f), g = AQ_SEG[kind], key = fishKey(f);
   const cm = c.cm || f.tamCm || 25;
   const w = Math.round(clamp(34 + cm * 1.6, 52, 140) * (kind === 'anguila' ? 1.1 : 1));
   const low = kind !== 'pez' || f.grupo === 'fondo' || f.forma === 'escorpora';
+  // (1.6.1) Cada rodaja es una capa con la IMAGEN del pez (pintada una vez por especie) recortada a su tramo: al nadar
+  // solo giran capas (lo hace la GPU) y no se vuelve a dibujar el SVG en cada fotograma, que en móvil iba a ~27 fps.
+  const X = (x) => ((clamp(x, -12, 212) + 12) / 2.24).toFixed(2);
   let inner = '';
-  for (let i = g.cuts.length - 2; i >= 0; i--) inner = `<g class="sl"><use href="#fx-${key}" x="0" y="0" width="200" height="100"${g.cuts.length > 2 ? ` clip-path="url(#aqc-${kind}-${i})"` : ''}/>${inner}</g>`;
-  return `<div class="aqf" data-ci="${c.id}" data-k="${k}" data-kind="${kind}" data-w="${w}" data-zone="${low ? 'low' : 'mid'}" data-rev="${f.forma === 'calamar' ? 1 : 0}" style="width:${w}px;height:${(w * 0.5536).toFixed(1)}px"><svg viewBox="-12 -12 224 124" aria-hidden="true">${inner}</svg></div>`;
+  for (let i = g.cuts.length - 2; i >= 0; i--) {
+    const x0 = i ? g.cuts[i] - 0.6 : -12, x1 = i < g.cuts.length - 2 ? g.cuts[i + 1] + 0.6 : 212;
+    const o = kind === 'cefa' ? '50% 50%' : `${X(i ? g.cuts[i] : 100)}% 50%`;
+    inner = `<div class="sl" style="transform-origin:${o}"><i style="clip-path:inset(0 ${(100 - X(x1)).toFixed(2)}% 0 ${X(x0)}%)"></i>${inner}</div>`;
+  }
+  return `<div class="aqf" data-ci="${c.id}" data-k="${k}" data-kind="${kind}" data-w="${w}" data-zone="${low ? 'low' : 'mid'}" data-rev="${f.forma === 'calamar' ? 1 : 0}" style="width:${w}px;height:${(w * 0.5536).toFixed(1)}px;--im:url(${aqImg(f)})">${inner}</div>`;
 }
 // Escenario: agua del Estrecho, roca con coralina y un erizo, posidonia, anémona, estrella roja, vieira y un ánfora
 // romana medio enterrada (como las de Baelo Claudia) que suelta burbujas. Coordenadas 400 × 300, anclado abajo.
@@ -4416,14 +4428,22 @@ function aqScene() {
   let sd = 7;
   const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
   const r1 = (a, b) => a + rnd() * (b - a);
-  const blade = (x, y, h, lean, wd, fill) => `<path class="aq-bl" style="animation-duration:${r1(4.2, 7).toFixed(1)}s;animation-delay:-${r1(0, 6).toFixed(1)}s" d="M${x} ${y}C${(x + lean * 0.2).toFixed(1)} ${(y - h * 0.35).toFixed(1)} ${(x + lean * 0.6 - wd).toFixed(1)} ${(y - h * 0.7).toFixed(1)} ${(x + lean).toFixed(1)} ${(y - h).toFixed(1)}C${(x + lean + wd * 1.3).toFixed(1)} ${(y - h * 0.97).toFixed(1)} ${(x + lean * 0.6 + wd * 1.3).toFixed(1)} ${(y - h * 0.66).toFixed(1)} ${x + wd} ${y}Z" fill="${fill}"/>`;
-  const clump = (x, y, n, hMin, hMax, fill) => Array.from({ length: n }, (_, k) => blade(+(x + (k - n / 2) * 4.2 + r1(-2, 2)).toFixed(1), y, r1(hMin, hMax), r1(-16, 16), r1(3.6, 4.8), fill)).join('');
-  const star = (cx, cy, R, r) => { let d = ''; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5 + 0.15, rr = k % 2 ? r : R; d += `${k ? 'L' : 'M'}${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr * 0.62).toFixed(1)}`; } return d + 'Z'; };
+  // (1.6.1) Lo que se mueve (posidonia, anémona, burbujas, motas) va en capas propias dentro de .aq-st (el mismo encuadre
+  // 400 × 300 que los SVG, escalado con --sc): así lo mueve la GPU y no se vuelve a pintar el fondo en cada fotograma.
+  const blade = (x, y, h, lean, wd) => { const P = [[x, y], [x + lean * 0.2, y - h * 0.35], [x + lean * 0.6 - wd, y - h * 0.7], [x + lean, y - h], [x + lean + wd * 1.3, y - h * 0.97], [x + lean * 0.6 + wd * 1.3, y - h * 0.66], [x + wd, y]]; return { P, d: `M${P[0].map((v) => v.toFixed(1)).join(' ')}C${P.slice(1, 4).map((q) => q.map((v) => v.toFixed(1)).join(' ')).join(' ')}C${P.slice(4).map((q) => q.map((v) => v.toFixed(1)).join(' ')).join(' ')}Z` }; };
+  const clump = (x, y, n, hMin, hMax, fill, op = 1) => {
+    const B = Array.from({ length: n }, (_, k) => blade(+(x + (k - n / 2) * 4.2 + r1(-2, 2)).toFixed(1), y, r1(hMin, hMax), r1(-16, 16), r1(3.6, 4.8)));
+    return [0, 1].map((par) => {
+      const bs = B.filter((_, k) => k % 2 === par), pts = bs.flatMap((b) => b.P);
+      const x0 = Math.floor(Math.min(...pts.map((q) => q[0]))) - 2, x1 = Math.ceil(Math.max(...pts.map((q) => q[0]))) + 2, y0 = Math.floor(Math.min(...pts.map((q) => q[1]))) - 2, y1 = y + 1;
+      return `<svg class="aq-bl" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" style="left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px;animation-duration:${r1(4.4, 7).toFixed(1)}s;animation-delay:-${r1(0, 6).toFixed(1)}s${op < 1 ? `;opacity:${op}` : ''}">${bs.map((b) => `<path d="${b.d}" fill="${fill}"/>`).join('')}</svg>`;
+    }).join('');
+  };  const star = (cx, cy, R, r) => { let d = ''; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5 + 0.15, rr = k % 2 ? r : R; d += `${k ? 'L' : 'M'}${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr * 0.62).toFixed(1)}`; } return d + 'Z'; };
   const pebbles = [[30, 272, 6, '#7d7466'], [48, 281, 4, '#9a8f7c'], [150, 286, 5, '#6f6a62'], [232, 276, 4.5, '#8a7f6c'], [262, 288, 6.5, '#746c60'], [372, 274, 5, '#8d8372'], [384, 288, 3.5, '#a39883'], [110, 290, 3.6, '#857b6a']];
   const tent = Array.from({ length: 16 }, (_, k) => { const a = -Math.PI * (0.08 + 0.84 * k / 15), L = r1(13, 19); const ex = Math.cos(a) * L, ey = Math.sin(a) * L; return `<path d="M0 0 Q${(ex * 0.3 + r1(-3, 3)).toFixed(1)} ${(ey * 0.7).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="url(#aqt)" stroke-width="2.3" stroke-linecap="round" fill="none"/><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="1.5" fill="#c487d6"/>`; }).join('');
   const urchin = Array.from({ length: 18 }, (_, k) => { const a = Math.PI + k * Math.PI / 17; return `<path d="M0 0L${(Math.cos(a) * 9).toFixed(1)} ${(Math.sin(a) * 9).toFixed(1)}" stroke="#2c2036" stroke-width="1.1"/>`; }).join('');
-  const bubbles = Array.from({ length: 8 }, (_, k) => `<g class="aq-bu" style="animation-duration:${r1(3.6, 5.6).toFixed(1)}s;animation-delay:-${(k * 0.62).toFixed(2)}s"><g class="aq-bw" style="animation-delay:-${r1(0, 2).toFixed(1)}s"><circle cx="354" cy="206" r="${r1(1.4, 3.1).toFixed(1)}" fill="rgba(210,240,255,.16)" stroke="rgba(230,250,255,.7)" stroke-width=".7"/></g></g>`).join('');
-  const snow = Array.from({ length: 16 }, () => `<circle class="aq-sn" style="animation-duration:${r1(9, 16).toFixed(1)}s;animation-delay:-${r1(0, 16).toFixed(1)}s" cx="${r1(10, 390).toFixed(0)}" cy="${r1(40, 200).toFixed(0)}" r="${r1(0.5, 1.2).toFixed(1)}" fill="#e6f6ff"/>`).join('');
+  const bubbles = Array.from({ length: 8 }, (_, k) => { const d = r1(2.8, 6.2).toFixed(1); return `<i class="aq-bu" style="width:${d}px;height:${d}px;animation-duration:${r1(3.6, 5.6).toFixed(1)}s;animation-delay:-${(k * 0.62).toFixed(2)}s"><i class="aq-bw" style="animation-delay:-${r1(0, 2).toFixed(1)}s"></i></i>`; }).join('');
+  const snow = Array.from({ length: 16 }, () => { const d = r1(1, 2.4).toFixed(1); return `<i class="aq-sn" style="left:${r1(10, 390).toFixed(0)}px;top:${r1(40, 200).toFixed(0)}px;width:${d}px;height:${d}px;animation-duration:${r1(9, 16).toFixed(1)}s;animation-delay:-${r1(0, 16).toFixed(1)}s"></i>`; }).join('');
   const school = Array.from({ length: 9 }, (_, k) => `<path transform="translate(${(k * 9 + r1(0, 6)) % 66} ${(r1(2, 18)).toFixed(1)})" d="M0 3C3 0 8 0 11 3C8 6 3 6 0 3ZM0 3L-3 .6L-3 5.4Z"/>`).join('');
   const PAR = 'preserveAspectRatio="xMidYMax slice" viewBox="0 0 400 300"';
   return `<svg class="aq-l" ${PAR} aria-hidden="true"><defs>
@@ -4440,14 +4460,15 @@ function aqScene() {
     <rect width="400" height="300" fill="url(#aqw)"/><ellipse cx="200" cy="-10" rx="270" ry="150" fill="url(#aqg)"/>
     <path d="M0 226C26 204 50 210 68 192C88 172 110 184 128 198C148 214 170 206 192 212L192 300L0 300Z" fill="#0c4766" opacity=".7"/>
     <path d="M236 216C262 196 290 176 318 182C342 187 352 168 374 174C390 179 398 190 404 196L404 300L236 300Z" fill="#0c4766" opacity=".7"/>
-    <g opacity=".55">${clump(150, 214, 6, 24, 40, '#0f5566')}${clump(300, 206, 5, 20, 34, '#0f5566')}</g>
   </svg>
+  <div class="aq-st" aria-hidden="true">${clump(150, 214, 6, 24, 40, '#0f5566', 0.55)}${clump(300, 206, 5, 20, 34, '#0f5566', 0.55)}</div>
   <div class="aq-rays" aria-hidden="true"><i style="--l:12%;--w:44px;--r:17deg;animation-delay:-1s"></i><i style="--l:34%;--w:70px;--r:20deg;animation-delay:-3.4s"></i><i style="--l:58%;--w:38px;--r:16deg;animation-delay:-5.2s"></i><i style="--l:78%;--w:58px;--r:22deg;animation-delay:-2.1s"></i></div>
   <div class="aq-school" aria-hidden="true"><svg viewBox="-4 0 80 26" fill="#0a3550">${school}</svg></div>
   <div class="aq-far"></div>
   <div class="aq-haze"></div>
-  <svg class="aq-l" ${PAR} aria-hidden="true">
+  <div class="aq-st" aria-hidden="true">
     ${clump(30, 214, 8, 50, 86, 'url(#aqp)')}
+    <svg class="aq-full" viewBox="0 0 400 300">
     <path d="M-8 252C-6 214 20 194 54 192C82 190 106 204 118 222C128 237 126 252 120 262L-8 262Z" fill="url(#aqr)"/>
     <path d="M18 204C34 194 64 192 84 200" stroke="#a9bcc4" stroke-opacity=".38" stroke-width="2.2" stroke-linecap="round" fill="none"/>
     <path d="M58 212q9 14 2 30M86 214q-6 12 4 26M30 222q6 10 0 22" stroke="#111c22" stroke-opacity=".55" stroke-width="1.6" fill="none" stroke-linecap="round"/>
@@ -4456,8 +4477,10 @@ function aqScene() {
     <g transform="translate(108 250)"><circle r="6.5" fill="#251a2f"/>${urchin}<circle cx="-2" cy="-2.4" r="1.8" fill="#5b4a6b" opacity=".6"/></g>
     <path d="M136 252C138 234 156 224 170 226C186 228 194 240 192 254L136 254Z" fill="url(#aqr2)"/>
     <path d="M150 232C158 227 172 227 180 231" stroke="#c3cfae" stroke-opacity=".35" stroke-width="1.6" fill="none"/>
-    <g transform="translate(166 229)"><g class="aq-an">${tent}</g><ellipse cx="0" cy="1" rx="7" ry="3" fill="#5e8a56"/></g>
+    </svg>
+    <svg class="aq-an" viewBox="-22 -22 44 26" style="left:144px;top:207px;width:44px;height:26px"><g>${tent}</g><ellipse cx="0" cy="1" rx="7" ry="3" fill="#5e8a56"/></svg>
     ${clump(224, 240, 9, 52, 92, 'url(#aqp)')}
+    <svg class="aq-full" viewBox="0 0 400 300">
     <g transform="translate(298 232) rotate(-24)">
       <path d="M30 -12C34 -26 50 -24 50 -8" stroke="#8d4f2f" stroke-width="4.2" fill="none" stroke-linecap="round"/>
       <path d="M-64 2C-60 0 -56 -2 -52 -4C-40 -16 -14 -19 8 -19C24 -19 33 -15 39 -9L47 -7L47 7L39 9C33 15 24 19 8 19C-14 19 -40 16 -52 6C-56 4 -60 3 -64 2Z" fill="url(#aqa)"/>
@@ -4475,16 +4498,16 @@ function aqScene() {
     <path d="${star(198, 268, 13, 5)}" fill="url(#aqst)" stroke="#8e2a14" stroke-width=".6" stroke-linejoin="round"/>
     <g fill="#ffc3a1" opacity=".8">${[[198, 262], [190, 268], [206, 268], [194, 273], [203, 273], [198, 268]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".9"/>`).join('')}</g>
     <path d="M250 254C268 244 300 240 324 244C344 247 356 250 368 256L250 256Z" fill="url(#aqs)"/>
-  </svg>
+    </svg>
+  </div>
   <div class="aq-cau" aria-hidden="true"><svg><defs><pattern id="aqca" width="100" height="70" patternUnits="userSpaceOnUse"><path d="M8 10C20 4 34 8 38 18C42 28 30 34 20 32C10 30 2 20 8 10ZM52 6C66 0 84 6 88 16C92 28 78 34 66 30C54 26 44 14 52 6ZM24 42C38 36 54 42 56 52C58 64 42 68 30 64C18 60 12 48 24 42ZM70 40C82 36 98 42 96 54C94 64 80 66 70 60C60 54 60 44 70 40Z" fill="none" stroke="#fff" stroke-width="1.8"/></pattern></defs><rect width="100%" height="100%" fill="url(#aqca)"/></svg></div>
   <div class="aq-shl"></div>
   <div class="aq-near"></div>
-  <svg class="aq-l" ${PAR} aria-hidden="true">
-    <path d="M-4 300L-4 250C16 242 32 252 46 262C58 272 64 288 62 300Z" fill="#14232a"/><path d="M4 252C18 248 30 254 40 262" stroke="#4d6570" stroke-opacity=".5" stroke-width="1.4" fill="none"/>
+  <div class="aq-st" aria-hidden="true">
+    <svg class="aq-full" viewBox="0 0 400 300"><path d="M-4 300L-4 250C16 242 32 252 46 262C58 272 64 288 62 300Z" fill="#14232a"/><path d="M4 252C18 248 30 254 40 262" stroke="#4d6570" stroke-opacity=".5" stroke-width="1.4" fill="none"/></svg>
     ${clump(384, 300, 5, 70, 118, '#1c4a37')}
-    ${bubbles}
-    <g class="aq-snw">${snow}</g>
-  </svg>
+    ${bubbles}${snow}
+  </div>
   <div class="aq-fx"></div>
   <div class="aq-surf" aria-hidden="true"><svg><defs><pattern id="aqwv" width="60" height="18" patternUnits="userSpaceOnUse"><path d="M0 6Q15 2 30 6T60 6V0H0Z" fill="#fff" fill-opacity=".14"/><path d="M0 6Q15 2 30 6T60 6" stroke="#fff" stroke-opacity=".55" stroke-width="1.2" fill="none"/></pattern></defs><rect width="100%" height="100%" fill="url(#aqwv)"/></svg></div>
   <div class="aq-glass" aria-hidden="true"></div>`;
@@ -4505,11 +4528,20 @@ function diarioHero() {
       <button class="aq-pill" type="button" tabindex="-1"></button></div>
     <div class="aq-ft"><div class="aq-lv"><div><b>Nivel ${rk.lvl}</b> · ${esc(rk.name)}</div><span class="aq-xp"><i style="transform:scaleX(${clamp(rk.p, 0.02, 1).toFixed(3)})"></i></span><small>${rk.xp} XP${rk.next ? ` · ${rk.left} para ${esc(rk.next)}` : ''}</small></div><button class="th-btn" data-new="1">${ic('plus', 'sm')} Apuntar</button></div></section>`;
 }
+// Coletazo: cada rodaja oscila con la API de animaciones (va por la GPU, sin tocar estilos en cada fotograma) y con
+// retraso respecto a la anterior, como una onda que recorre el cuerpo. Medio ciclo = 524 ms a ritmo 1 (6 rad/s).
+function aqSwim(p) {
+  const H = 524, T0 = Math.random() * 2 * H + 20 * H;
+  p.rate = 1;
+  if (p.kind === 'cefa') { p.an = [p.sl[0].animate([{ transform: 'scale(1,1)' }, { transform: 'scale(1.06,.95)' }], { duration: H * 2.2, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', delay: -T0 })]; return; }
+  p.an = p.sl.map((g, i) => { const A = p.seg.amp[i] * 0.85; return g.animate([{ transform: `rotate(${-A}deg)` }, { transform: `rotate(${A}deg)` }], { duration: H, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', delay: -(T0 - (i * p.seg.lag) / Math.PI * H) }); });
+}
 function aqStop() {
   const E = aqEng;
   if (!E) return;
   aqEng = null;
   cancelAnimationFrame(E.raf); clearTimeout(E.idle);
+  E.fish.forEach((p) => (p.an || []).forEach((a) => a.cancel()));
   if (E.io) E.io.disconnect();
   if (E.ro) E.ro.disconnect();
   E.fish.forEach((p) => aqMem.set(p.id, { x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, want: p.want }));
@@ -4518,11 +4550,10 @@ function aqStart(root) {
   aqStop();
   const box = $('.aq', root);
   if (!box) return;
-  aqDefs();
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const E = { box, fish: [], food: [], raf: 0, idle: 0, vis: true, t: 0, last: 0, fx: $('.aq-fx', box), pill: $('.aq-pill', box) };
   aqEng = E;
-  const measure = () => { E.W = box.clientWidth || 343; E.H = box.clientHeight || 300; E.sc = Math.max(E.W / 400, E.H / 300); E.sandY = E.H - (300 - 240) * E.sc; };
+  const measure = () => { E.W = box.clientWidth || 343; E.H = box.clientHeight || 300; E.sc = Math.max(E.W / 400, E.H / 300); E.sandY = E.H - (300 - 240) * E.sc; box.style.setProperty('--sc', E.sc.toFixed(4)); };
   measure();
   const zoneY = (p) => { const top = E.H * 0.3, hh = p.h * p.s; if (p.zone === 'low') return [Math.max(top, E.sandY - hh * 0.9 - E.H * 0.07), E.sandY - hh * 0.32]; return p.far ? [top - 10, E.sandY - E.H * 0.22] : [top, E.sandY - hh * 0.5 - E.H * 0.03]; };
   const xr = (p) => [p.w * p.s * 0.36, E.W - p.w * p.s * 0.36];
@@ -4534,7 +4565,7 @@ function aqStart(root) {
   const shL = $('.aq-shl', box);
   $$('.aqf', box).forEach((el) => {
     const w = +el.dataset.w, far = !!el.closest('.aq-far');
-    const p = { el, id: `${el.dataset.ci}:${el.dataset.k}`, ci: el.dataset.ci, w, h: w * 0.5536, far, s: far ? 0.68 : 1, kind: el.dataset.kind, zone: el.dataset.zone, rev: el.dataset.rev === '1', sl: $$('g.sl', el), seg: AQ_SEG[el.dataset.kind], ph: Math.random() * 6.3, bob: Math.random() * 6.3, br: 2 + Math.random() * 7, flee: 0 };
+    const p = { el, id: `${el.dataset.ci}:${el.dataset.k}`, ci: el.dataset.ci, w, h: w * 0.5536, far, s: far ? 0.68 : 1, kind: el.dataset.kind, zone: el.dataset.zone, rev: el.dataset.rev === '1', sl: $$('.sl', el), seg: AQ_SEG[el.dataset.kind], ph: Math.random() * 6.3, bob: Math.random() * 6.3, br: 2 + Math.random() * 7, flee: 0 };
     p.vmax = (p.zone === 'low' ? 13 : 24 + Math.random() * 16) * (far ? 0.75 : 1);
     const m = aqMem.get(p.id);
     if (m) Object.assign(p, m);
@@ -4553,10 +4584,9 @@ function aqStart(root) {
     p.want = want;
     p.face += clamp(want - p.face, -dt * 3.4, dt * 3.4);
     const v = Math.hypot(p.vx, p.vy);
-    p.ph += dt * (3.2 + Math.min(2.2, v / p.vmax) * 7);
-    const amp = 0.45 + Math.min(1.3, v / p.vmax) * 0.75;
-    if (p.kind === 'cefa') { const q = Math.max(0, Math.sin(p.ph * 0.45)); p.sl[0].setAttribute('transform', `translate(100 50) scale(${(1 + 0.06 * q).toFixed(3)} ${(1 - 0.05 * q).toFixed(3)}) translate(-100 -50)`); }
-    else p.sl.forEach((g, i) => g.setAttribute('transform', `rotate(${(p.seg.amp[i] * amp * Math.sin(p.ph - i * p.seg.lag)).toFixed(2)} ${i ? p.seg.cuts[i] : 100} 50)`));
+    // El coletazo lo anima el navegador (aqSwim); aquí solo se ajusta su ritmo a la velocidad, y solo si cambia de verdad
+    const rate = (3.2 + Math.min(2.2, v / p.vmax) * 7) / 6;
+    if (p.an && Math.abs(rate - p.rate) > 0.08) { p.rate = rate; p.an.forEach((a) => (a.updatePlaybackRate ? a.updatePlaybackRate(rate) : (a.playbackRate = rate))); }
     const sg = p.face >= 0 ? 1 : -1;
     let tilt = clamp(-Math.atan2(p.vy, Math.abs(p.vx) + 12) * 57.3, -16, 16) * sg * (p.rev ? -1 : 1);
     if (p.mode === 'enter') tilt = -sg * clamp(p.vy / 2.4, 0, 40);
@@ -4630,6 +4660,8 @@ function aqStart(root) {
     if (!still && E.fish.length && y < E.sandY) feed(x);
   });
   if (still) { E.fish.forEach((p) => place(p, 0)); box.classList.add('still'); return; }
+  E.fish.forEach(aqSwim);
+  E.on = true;
   E.io = new IntersectionObserver(([en]) => { E.vis = en.isIntersecting; }, { threshold: 0 });
   E.io.observe(box);
   E.ro = new ResizeObserver(measure); E.ro.observe(box);
@@ -4639,9 +4671,12 @@ function aqStart(root) {
     if (!box.isConnected) { if (aqEng === E) aqStop(); return; }
     const on = E.vis && !document.hidden && state.tab === 'diario';
     box.classList.toggle('off', !on);
+    if (on !== E.on) { E.on = on; E.fish.forEach((p) => (p.an || []).forEach((a) => (on ? a.play() : a.pause()))); }
     if (!on) { E.last = 0; E.idle = setTimeout(() => { E.raf = requestAnimationFrame(loop); }, 400); return; }
     const dt = E.last ? Math.min(0.05, (now - E.last) / 1000) : 0.016;
     E.last = now; E.t += dt;
+    // Modo ligero: si el móvil no llega (~38 fps de media en 2 s), se paran los adornos del fondo y siguen los peces
+    if (!E.lite && E.t > 1) { E.fr = (E.fr || 0) + 1; E.acc = (E.acc || 0) + dt; if (E.fr >= 120) { if (E.acc / E.fr > 0.026) { E.lite = true; box.classList.add('lite'); } E.fr = 0; E.acc = 0; } }
     stepFood(dt);
     E.fish.forEach((p) => upd(p, dt));
     E.raf = requestAnimationFrame(loop);
@@ -4763,6 +4798,7 @@ function openOnboarding() {
 
 /* ---------- Novedades de esta versión ---------- */
 const NEWS = [
+  ['fish', 'Pecera más fluida', 'Los peces nadan suaves también en móviles sencillos.'],
   ['fish', 'Tu pecera', 'Lo que te llevas a casa nada en el Diario. Toca un pez para ver su captura y toca el agua para darles de comer.'],
   ['home', 'El Diario, en lo que te llevas', 'Se abre en «A casa», con tu cupo. «Me lo llevo» viene marcado, salvo si no da la talla.'],
   ['sparkle', 'Peces con más detalle', 'Escamas, aletas con radios y ojos de verdad en toda la Pecedex. La sepia y el choco, rehechos.'],
