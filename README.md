@@ -120,3 +120,4 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
   Estrecho comprueba la zonificación del Decreto 130/2024 antes de pescar en una zona nueva.
 - Cuando cambies algún archivo y lo subas, la app se actualiza sola al abrirla (a veces hace falta abrirla dos veces).
   Si no, sube el número de `CACHE` en `sw.js` (`tptv-v20` → `tptv-v21`).
+
