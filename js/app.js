@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const D = window.TPTV;
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -573,18 +573,28 @@ function fishMarkup(f, cls = '') {
   const body = c.body || '#8aa4bd', belly = c.belly || '#eef3f7', fin = c.fin || body, pc = c.pc || 'rgba(20,24,30,.55)';
   const id = 'g' + (++uid);
   const forma = f.forma || 'esparido';
-  const defs = `<defs><linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${body}" stop-opacity="1"/><stop offset=".5" stop-color="${body}"/><stop offset="1" stop-color="${belly}"/></linearGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
+  const defs = `<defs><linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${body}" stop-opacity="1"/><stop offset=".5" stop-color="${body}"/><stop offset="1" stop-color="${belly}"/></linearGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient><pattern id="${id}p" width="4.6" height="5" patternUnits="userSpaceOnUse"><path d="M0 0Q2.7 2.5 0 5M2.3 -2.5Q5 0 2.3 2.5M2.3 2.5Q5 5 2.3 7.5" stroke="#fff" stroke-opacity=".34" stroke-width=".55" fill="none"/><path d="M.5 0Q3.2 2.5 .5 5M2.8 -2.5Q5.5 0 2.8 2.5M2.8 2.5Q5.5 5 2.8 7.5" stroke="#000" stroke-opacity=".1" stroke-width=".5" fill="none"/></pattern><pattern id="${id}r" width="2.6" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><path d="M.5 0V10" stroke="#000" stroke-opacity=".2" stroke-width=".7"/></pattern><radialGradient id="${id}e" cx=".42" cy=".42" r=".6"><stop offset="0" stop-color="#f7f1d8"/><stop offset=".55" stop-color="#cdb977"/><stop offset="1" stop-color="#6a5a30"/></radialGradient><linearGradient id="${id}i" x1="0" y1="0" x2="1" y2=".35"><stop offset=".18" stop-color="#7fd0ff" stop-opacity="0"/><stop offset=".42" stop-color="#8fd8ff" stop-opacity=".16"/><stop offset=".58" stop-color="#ffd98f" stop-opacity=".14"/><stop offset=".8" stop-color="#d79aff" stop-opacity="0"/></linearGradient><linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".34" stop-color="#000" stop-opacity="0"/><stop offset=".82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient></defs>`;
   const wrap = (inner) => `<svg class="${cls}" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${defs}${inner}</svg>`;
-  const eye = (x, y, r = 4.2) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x - 0.4}" cy="${y}" r="${r * 0.62}" fill="#15171c"/><circle cx="${x - 1.4}" cy="${y - 1.2}" r="${r * 0.22}" fill="#fff"/>`;
+  // (1.6) ojo de pez de verdad: iris dorado plateado con borde oscuro, pupila grande y brillo
+  const eye = (x, y, r = 4.2) => `<circle cx="${x}" cy="${y}" r="${(r + 0.5).toFixed(2)}" fill="#000" opacity=".18"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id}e)"/><circle cx="${x - 0.3}" cy="${y + 0.1}" r="${(r * 0.58).toFixed(2)}" fill="#0d0f14"/><circle cx="${(x - r * 0.32).toFixed(2)}" cy="${(y - r * 0.3).toFixed(2)}" r="${(r * 0.2).toFixed(2)}" fill="#fff"/><circle cx="${(x + r * 0.22).toFixed(2)}" cy="${(y + r * 0.26).toFixed(2)}" r="${(r * 0.09).toFixed(2)}" fill="#fff" opacity=".7"/>`;
 
   if (forma === 'calamar') {
     const tent = [0, 1, 2, 3, 4].map((k) => `<path d="M62 ${46 + k * 2} C ${40 - k * 3} ${40 + k * 5}, ${30} ${44 + k * 4}, ${10 + k * 2} ${36 + k * 7}" stroke="${fin}" stroke-width="${k === 2 ? 3 : 2.2}" fill="none" stroke-linecap="round" opacity=".9"/>`).join('');
     return wrap(`${tent}<path d="M178 50 L194 30 L196 70 Z" fill="${fin}" opacity=".85"/><path d="M60 50 C60 38 90 34 120 36 C150 38 175 44 190 50 C175 56 150 62 120 64 C90 66 60 62 60 50Z" fill="url(#${id}b)"/><path d="M60 50 C60 38 90 34 120 36 C150 38 175 44 190 50" fill="url(#${id}s)"/>${[80, 96, 112, 128, 144, 160].map((x, k) => `<circle cx="${x}" cy="${46 + (k % 2) * 7}" r="2.2" fill="${pc}"/>`).join('')}${eye(66, 47, 5)}`);
   }
   if (forma === 'sepia') {
-    const arms = [0, 1, 2, 3].map((k) => `<path d="M48 ${44 + k * 4} q -16 ${-6 + k * 4} -30 ${-4 + k * 5}" stroke="${fin}" stroke-width="3" fill="none" stroke-linecap="round"/>`).join('');
-    const zebra = [70, 84, 98, 112, 126, 140, 154].map((x) => `<path d="M${x} 30 q 5 8 0 16" stroke="${pc}" stroke-width="3" fill="none" stroke-linecap="round"/>`).join('');
-    return wrap(`${arms}<ellipse cx="116" cy="50" rx="74" ry="27" fill="${fin}" opacity=".55"/><path d="M50 50 C50 30 80 26 115 26 C155 26 180 36 182 50 C180 64 155 74 115 74 C80 74 50 70 50 50Z" fill="url(#${id}b)"/><clipPath id="${id}c"><path d="M50 50 C50 30 80 26 115 26 C155 26 180 36 182 50 C180 64 155 74 115 74 C80 74 50 70 50 50Z"/></clipPath><g clip-path="url(#${id}c)">${zebra}</g><path d="M50 50 C50 30 80 26 115 26 C155 26 180 36 182 50" fill="url(#${id}s)"/>${eye(58, 44, 5)}`);
+    // (1.6) brazos que se afinan, dos tentáculos largos, falda ondulada, cebrado y moteado, ojo con pupila en «W»
+    const arms = [0, 1, 2, 3, 4].map((k) => `<path d="M52 ${42 + k * 4} C 40 ${40 + k * 4.5}, 30 ${38 + k * 6}, ${20 + k * 1.5} ${36 + k * 7}" stroke="${fin}" stroke-width="${(3.4 - Math.abs(2 - k) * 0.5).toFixed(1)}" fill="none" stroke-linecap="round"/>`).join('');
+    const tents = `<path d="M50 49 C 34 52, 22 56, 8 58" stroke="${fin}" stroke-width="1.4" fill="none" stroke-linecap="round"/><ellipse cx="7" cy="58.5" rx="3.4" ry="1.8" fill="${fin}"/>`;
+    // Falda: el contorno del manto un poco más grande y ondulado (puntos de una elipse, unidos con curvas)
+    const SK = Array.from({ length: 28 }, (_, k) => { const t = k / 28 * Math.PI * 2, w = k % 2 ? 1.1 : 1.03; return [119 + Math.cos(t) * 71 * (k % 2 ? 1.02 : 1), 50 + Math.sin(t) * 26.5 * w]; });
+    const mid = (a, b) => `${((a[0] + b[0]) / 2).toFixed(1)} ${((a[1] + b[1]) / 2).toFixed(1)}`;
+    let skirt = `M${mid(SK[27], SK[0])}`;
+    SK.forEach((pt, k) => { skirt += ` Q${pt[0].toFixed(1)} ${pt[1].toFixed(1)} ${mid(pt, SK[(k + 1) % 28])}`; });
+    const mantle = 'M50 50 C50 30 80 27 115 27 C155 27 180 36 184 50 C180 64 155 73 115 73 C80 73 50 70 50 50Z';
+    const zebra = [70, 82, 94, 106, 118, 130, 142, 154, 166].map((x) => `<path d="M${x} 29 q 5 7 0 14 q -4 5 1 9" stroke="${pc}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`).join('');
+    const mot = Array.from({ length: 18 }, (_, k) => `<circle cx="${70 + (k * 41) % 108}" cy="${50 + ((k * 17) % 20)}" r="${(1 + (k % 3) * 0.6).toFixed(1)}" fill="${pc}" opacity=".35"/>`).join('');
+    return wrap(`${tents}${arms}<path d="${skirt} Z" fill="${fin}" opacity=".7" stroke="#fff" stroke-opacity=".25" stroke-width=".6"/><path d="${mantle}" fill="url(#${id}b)"/><clipPath id="${id}c"><path d="${mantle}"/></clipPath><g clip-path="url(#${id}c)">${zebra}${mot}<rect width="200" height="100" fill="url(#${id}d)"/></g><path d="M50 50 C50 30 80 27 115 27 C155 27 180 36 184 50" fill="url(#${id}s)"/><circle cx="58" cy="44" r="5.6" fill="url(#${id}e)"/><path d="M53.8 42.6 q 2.1 3.2 4.2 .6 q 2.1 2.6 4.2 -.6 q -.6 4.4 -4.2 3.4 q -3.6 1 -4.2 -3.4Z" fill="#0d0f14"/><circle cx="56.2" cy="41.6" r="1" fill="#fff"/>`);
   }
   if (forma === 'pulpo') {
     const arms = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
@@ -660,14 +670,19 @@ function fishMarkup(f, cls = '') {
   const pect = `<path d="M${nx + 38},${y0 + 4} c 10,-2 18,4 20,10 c -8,0 -16,-2 -20,-10 Z" fill="${fin}" opacity=".8"/>`;
   const beak = forma === 'aguja' ? `<path d="M36 51 L 4 50 L 36 53 Z" fill="${body}"/>` : '';
   const mouth = forma === 'aguja' ? '' : `<path d="M${nx},${ny + 1} q 5,2 9,0" stroke="rgba(0,0,0,.4)" stroke-width="1.3" fill="none"/>`;
-  return wrap(`${fins}${beak}<path d="${bodyPath}" fill="url(#${id}b)"/><clipPath id="${id}c"><path d="${bodyPath}"/></clipPath><g clip-path="url(#${id}c)">${pat}<path d="${top} L 157,${y0} L ${nx},${ny} Z" fill="url(#${id}s)"/></g>${lateral}${gill}${pect}${mouth}${eye(nx + 19, y0 - H * 0.2 - 1, forma === 'escorpora' ? 5 : 4.2)}`);
+  // (1.6) aletas con radios y borde claro, como las de verdad
+  const rays = (m) => m.replace(/ opacity="[^"]*"/g, '').replace(/fill="(?!none)[^"]*"/g, `fill="url(#${id}r)" stroke="#fff" stroke-opacity=".22" stroke-width=".6"`);
+  fins += rays(fins);
+  const pectR = pect + rays(pect);
+  return wrap(`${fins}${beak}<path d="${bodyPath}" fill="url(#${id}b)"/><clipPath id="${id}c"><path d="${bodyPath}"/></clipPath><g clip-path="url(#${id}c)">${pat}<rect x="${hx - 16}" y="0" width="${174 - hx}" height="100" fill="url(#${id}p)" opacity=".75"/>${Array.from({ length: 9 }, (_, k) => `<path d="M159 ${y0} L 194 ${(y0 - T * 1.2 + k * T * 0.3).toFixed(1)}" stroke="#000" stroke-opacity=".14" stroke-width=".8"/>`).join('')}<rect width="200" height="100" fill="url(#${id}i)"/><rect width="200" height="100" fill="url(#${id}d)"/><path d="${top} L 157,${y0} L ${nx},${ny} Z" fill="url(#${id}s)"/><path d="${top}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1.4"/></g>${lateral}${gill}<path d="M${nx + 24},${y0 - H * 0.42} Q ${nx + 30},${y0 + 1} ${nx + 24},${y0 + H * 0.46}" stroke="#fff" stroke-opacity=".18" stroke-width="1" fill="none"/><circle cx="${nx + 9}" cy="${y0 - H * 0.26}" r=".9" fill="#000" opacity=".35"/>${pectR}${mouth}${eye(nx + 19, y0 - H * 0.2 - 1, forma === 'escorpora' ? 5 : 4.2)}`);
 }
 
 // Cada especie se dibuja una sola vez en un <symbol> oculto y luego se reutiliza con <use>: la Pecedex y las listas van
 // mucho más ligeras que generando 56 dibujos completos en cada filtro.
 const fishDone = new Set();
+const fishKey = (f) => (f.id || ('x-' + norm(f.nombre || 'pez'))).replace(/[^a-z0-9-]/g, '');
 function fishSVG(f, cls = '') {
-  const key = (f.id || ('x-' + norm(f.nombre || 'pez'))).replace(/[^a-z0-9-]/g, '');
+  const key = fishKey(f);
   if (!fishDone.has(key)) {
     fishDone.add(key);
     const full = fishMarkup(f);
@@ -916,7 +931,7 @@ function setBars() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => setBars());
 /* ---------------- Pestañas ---------------- */
-const state = { tab: 'hoy', ctx: null, rendered: {}, tideDay: null, spotFilter: 'todos', spotSort: 'mejor', spotQ: '', fishFilter: 'todos', fishQ: '', fishSort: 'num', diarioSeg: 'pescados', whoFilter: 'todos', me: null };
+const state = { tab: 'hoy', ctx: null, rendered: {}, tideDay: null, spotFilter: 'todos', spotSort: 'mejor', spotQ: '', fishFilter: 'todos', fishQ: '', fishSort: 'num', diarioSeg: 'casa', whoFilter: 'todos', me: null };
 $$('[data-ic]').forEach((el) => { el.outerHTML = ic(el.dataset.ic); });
 $('#fab').innerHTML = ic('plus');
 $('#fab').addEventListener('click', () => openCatchForm());
@@ -2171,7 +2186,7 @@ const people = () => [S.yo, ...S.colegas.filter((c) => c && c !== S.yo)];
 function renderDiario() {
   const v = $('#v-diario');
   const seg = state.diarioSeg;
-  const segs = [['pescados', 'Pescados'], ['casa', 'A casa'], ['pena', 'Peña'], ['stats', 'Stats']];
+  const segs = [['casa', 'A casa'], ['pescados', 'Todo'], ['pena', 'Peña'], ['stats', 'Stats']]; // (1.6) el Diario va primero a lo que te llevas
   const si = segs.findIndex(([k]) => k === seg);
   const ppl = people();
   const whoChips = ppl.length > 1 ? `<div class="chips" style="padding-top:12px">${[['todos', 'Toda la peña'], ...ppl.map((p) => [p, p])].map(([k, t]) => `<button class="chip ${state.whoFilter === k ? 'on' : ''}" data-who="${esc(k)}">${esc(t)}</button>`).join('')}</div>` : '';
@@ -2185,7 +2200,7 @@ function renderDiario() {
     const big = list.reduce((a, c) => (c.cm > (a ? a.cm : 0) ? c : a), null);
     const kg = list.reduce((a, c) => a + (c.g || 0) * (c.n || 1), 0) / 1000;
     const stats = seg === 'pescados' ? '' : seg === 'casa'
-      ? `<div class="stats"><div class="stat"><div class="k">Piezas</div><div class="val">${pieces}</div><div class="x">a la nevera</div></div><div class="stat"><div class="k">Peso</div><div class="val">${n1(kg)}</div><div class="x">kg en total</div></div><div class="stat"><div class="k">Especies</div><div class="val">${nsp}</div><div class="x">distintas</div></div></div>${cupoHTML()}`
+      ? `<div class="stats"><div class="stat"><div class="k">Piezas</div><div class="val">${pieces}</div><div class="x">a la nevera</div></div><div class="stat"><div class="k">Peso</div>${kg ? `<div class="val">${n1(kg)}</div><div class="x">kg en total</div>` : '<div class="val">—</div><div class="x">sin pesar</div>'}</div><div class="stat"><div class="k">Especies</div><div class="val">${nsp}</div><div class="x">distintas</div></div></div>${cupoHTML()}`
       : `<div class="stats"><div class="stat"><div class="k">Piezas</div><div class="val">${pieces}</div><div class="x">${list.filter((c) => !c.keep).reduce((a, c) => a + (c.n || 1), 0)} sueltas</div></div><div class="stat"><div class="k">Especies</div><div class="val">${nsp}</div><div class="x">distintas</div></div><div class="stat"><div class="k">La mayor</div><div class="val">${big ? big.cm : '—'}<small style="font-size:14px">${big ? ' cm' : ''}</small></div><div class="x ell">${big ? esc((fishById(big.sp) || {}).nombre || '') : 'aún nada'}</div></div></div>`;
     body = stats + whoChips + diarioTools(list.length) + (list.length ? `<div id="dlist">${diarioListHTML(list)}</div>` : `<div class="empty"><div class="big">${gl(seg === 'casa' ? 'ice' : 'rod')}</div><b>${seg === 'casa' ? 'La nevera está vacía' : 'Aún no hay capturas'}</b>${seg === 'casa' ? 'Aquí sale lo que te llevas.' : 'Pulsa + cuando saques el primero.'}</div>`);
   }
@@ -2193,6 +2208,7 @@ function renderDiario() {
     <div class="seg" id="dseg"><span class="thumb" style="width:calc((100% - 4px)/4);transform:translateX(${si * 100}%)"></span>${segs.map(([k, t]) => `<button class="${k === seg ? 'on' : ''}" data-seg="${k}">${t}</button>`).join('')}</div>
     ${body}`;
   fillPhotos(v);
+  aqStart(v);
   if (seg === 'pena') renderPena($('#pena-box', v));
   v.onclick = (e) => {
     const s = e.target.closest('[data-seg]');
@@ -2321,8 +2337,8 @@ const slToCm = (v) => { const cm = 5 + 195 * Math.pow(clamp(v, 0, 1000) / 1000, 
 const cmToSl = (cm) => Math.round(1000 * Math.pow((clamp(+cm || 5, 5, 200) - 5) / 195, 1 / SL_K));
 function openCatchForm(pre = {}) {
   const edit = pre.id ? catches.find((c) => c.id === pre.id) : null;
-  const c = Object.assign({ sp: null, cm: 25, g: '', n: 1, keep: false, who: S.yo, spot: S.spot, t: nowLocalInput(), cebo: '', tec: '', notas: '' }, edit || pre);
-  let photoBlob = null, photoChanged = false;
+  const c = Object.assign({ sp: null, cm: 25, g: '', n: 1, keep: true, who: S.yo, spot: S.spot, t: nowLocalInput(), cebo: '', tec: '', notas: '' }, edit || pre);
+  let photoBlob = null, photoChanged = false, keepTouched = !!edit || 'keep' in pre;
   const tecs = ['surfcasting', 'spinning', 'rockfishing', 'corcheo', 'eging', 'fondo', 'LRF', 'jigging', 'curricán', 'a mano'];
   const ceboSugs = [...new Set(D.species.flatMap((f) => f.cebos || []))].slice(0, 60);
   const body = `
@@ -2333,7 +2349,7 @@ function openCatchForm(pre = {}) {
     <div class="group" style="padding:6px 16px 22px"><div class="big-num"><input type="number" inputmode="decimal" id="cf-cm" min="1" max="300" value="${c.cm || ''}"><span>cm</span></div><input type="range" class="slider" id="cf-sl" min="0" max="1000" step="1" value="${cmToSl(c.cm || 25)}" aria-label="Talla en centímetros"><div class="sl-ticks">${[10, 25, 50, 100, 150, 200].map((x) => `<span style="left:${cmToSl(x) / 10}%">${x}</span>`).join('')}</div><div class="measure" id="cf-meas"></div></div>
     <div class="sec-f" id="cf-tallamsg"></div>
     <div class="sec-h">¿Qué has hecho con él?</div>
-    <div class="keep-toggle"><button data-keep="0" class="${!c.keep ? 'on' : ''}"><div class="e">${gl('release')}</div><div class="t">Lo solté</div><div class="s">Vuelve al agua</div></button><button data-keep="1" class="home ${c.keep ? 'on' : ''}"><div class="e">${gl('home')}</div><div class="t">Me lo llevo</div><div class="s">Cuenta para el cupo</div></button></div>
+    <div class="keep-toggle"><button data-keep="1" class="home ${c.keep ? 'on' : ''}"><div class="e">${gl('home')}</div><div class="t">Me lo llevo</div><div class="s">A la pecera y al cupo</div></button><button data-keep="0" class="${!c.keep ? 'on' : ''}"><div class="e">${gl('release')}</div><div class="t">Lo solté</div><div class="s">Vuelve al agua</div></button></div>
     <div id="cf-keepwarn"></div>
     <div class="sec-h">Quién lo ha sacado</div>
     <div class="who-chips" id="cf-who"></div>
@@ -2381,6 +2397,8 @@ function openCatchForm(pre = {}) {
         else msg.innerHTML = f.tallaPend ? esc(f.notaTalla) : 'Esta especie no tiene talla mínima legal. Los chicos, al agua.';
         if (f && f.pescarec) msg.innerHTML += `<div style="margin-top:6px;color:var(--orange);font-weight:600">${gl('phone', 'in')} Decláralo en PescaREC en 24 h (también si lo sueltas).</div>`;
         const under = f && t && cm < t;
+        // (1.6) por defecto «Me lo llevo», pero si no da la talla o está prohibida pasa sola a «Lo solté»
+        if (f && !keepTouched && c.keep === !!(under || forbidden)) { c.keep = !(under || forbidden); $$('[data-keep]', el).forEach((b) => b.classList.toggle('on', (b.dataset.keep === '1') === c.keep)); }
         warn.innerHTML = c.keep && (under || forbidden) ? `<div class="callout r">${ic('warn')}<div><b>${forbidden ? 'Especie prohibida en la pesca recreativa.' : `No llega a los ${t} cm.`}</b> Llevártelo es ilegal y te pueden multar. Márcalo como suelto.</div></div>` : '';
         const ppl = people();
         $('#cf-who', el).innerHTML = ppl.map((p) => `<button class="chip ${p === c.who ? 'on' : ''}" data-whoc="${esc(p)}">${esc(p)}</button>`).join('') + '<button class="chip" data-whoc="+">＋ Colega</button>';
@@ -2413,7 +2431,7 @@ function openCatchForm(pre = {}) {
           update(); return;
         }
         const k = e.target.closest('[data-keep]');
-        if (k) { c.keep = k.dataset.keep === '1'; $$('[data-keep]', el).forEach((b) => b.classList.toggle('on', b === k)); haptic(); update(); return; }
+        if (k) { keepTouched = true; c.keep = k.dataset.keep === '1'; $$('[data-keep]', el).forEach((b) => b.classList.toggle('on', b === k)); haptic(); update(); return; }
         const n = e.target.closest('[data-n]');
         if (n) { c.n = clamp((c.n || 1) + +n.dataset.n, 1, 99); $('#cf-nv', el).textContent = c.n; haptic(); return; }
         const w = e.target.closest('[data-whoc]');
@@ -2450,6 +2468,7 @@ function openCatchForm(pre = {}) {
         saveC();
         closeAllSheets();
         state.diarioSeg = rec.keep ? 'casa' : 'pescados';
+        if (rec.keep && !edit) state.aqNew = rec.id; // (1.6) entra en la pecera con un chapuzón
         if (state.tab !== 'diario') goTab('diario'); else renderDiario();
         toast(edit ? 'Captura actualizada' : `${f.nombre} apuntada`);
         if (!edit) setTimeout(() => { if (isNew) showUnlock(f, celebrateBadges); else celebrateBadges(); }, 550);
@@ -4351,22 +4370,284 @@ function deleteMark(id) {
 }
 
 /* ---------- Diario: tu temporada en una cabecera ---------- */
-function diarioHero() {
-  const mine = catches.filter((c) => (c.who || S.yo) === S.yo);
+/* ---------------- Pecera (1.6) ----------------
+   Lo que te llevas a casa nada en la cabecera del Diario. El fondo es SVG fijo con capas animadas por CSS (solo
+   transform y opacity) y se pausa fuera de pantalla; los peces los mueve un bucle requestAnimationFrame que se para
+   si la pecera no se ve. Cada pez es el dibujo de su especie (el mismo <symbol> de la Pecedex) cortado en rodajas
+   anidadas que giran con retraso: así ondula el cuerpo y bate la cola de verdad. */
+const AQ_MAX = 12;
+const aqMem = new Map(); // dónde estaba cada pez, para que no salten al repintar el Diario
+let aqEng = null;
+const AQ_SEG = {
+  pez: { cuts: [-12, 92, 130, 155, 212], amp: [1.4, 3, 5.5, 11], lag: 0.9 },
+  anguila: { cuts: [-12, 40, 72, 104, 136, 168, 212], amp: [3, 4.5, 6, 7.5, 9, 10], lag: 0.72 },
+  plano: { cuts: [-12, 75, 125, 212], amp: [1.2, 3.5, 6], lag: 1 },
+  cefa: { cuts: [-12, 212], amp: [0], lag: 0 },
+};
+const aqKind = (f) => { const fo = f.forma || 'esparido'; return fo === 'anguila' ? 'anguila' : fo === 'plano' || fo === 'raya' ? 'plano' : ['calamar', 'sepia', 'pulpo'].includes(fo) ? 'cefa' : 'pez'; };
+function aqDefs() {
+  if (document.getElementById('aq-clips')) return;
+  let s = '';
+  for (const [k, g] of Object.entries(AQ_SEG)) g.cuts.slice(0, -1).forEach((x, i) => { const x0 = i ? x - 0.6 : x, x1 = g.cuts[i + 1] + 0.6; s += `<clipPath id="aqc-${k}-${i}" clipPathUnits="userSpaceOnUse"><rect x="${x0}" y="-12" width="${x1 - x0}" height="124"/></clipPath>`; });
+  document.body.insertAdjacentHTML('beforeend', `<svg id="aq-clips" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>${s}</defs></svg>`);
+}
+// Lo que nada: tus capturas «a casa», de la más reciente a la más antigua (hasta 3 por captura y 12 en total)
+function aqItems() {
+  const mine = catches.filter((c) => c.keep && (c.who || S.yo) === S.yo).sort((a, b) => (a.t < b.t ? 1 : -1));
+  const out = [];
+  for (const c of mine) for (let k = 0; k < Math.min(c.n || 1, 3) && out.length < AQ_MAX; k++) out.push({ c, k });
   const pieces = mine.reduce((a, c) => a + (c.n || 1), 0);
-  const nsp = new Set(mine.map((c) => c.sp)).size;
-  const big = mine.reduce((a, c) => ((c.cm || 0) > (a ? a.cm || 0 : 0) ? c : a), null);
-  const days = new Set(mine.map((c) => c.t.slice(0, 10))).size;
+  return { out, pieces, more: pieces - out.length, nsp: new Set(mine.map((c) => c.sp)).size, big: mine.reduce((a, c) => ((c.cm || 0) > (a ? a.cm || 0 : 0) ? c : a), null) };
+}
+function aqFishHTML({ c, k }, far) {
+  const f = fishById(c.sp) || { id: c.sp, nombre: c.sp, forma: 'esparido' };
+  fishSVG(f);
+  const kind = aqKind(f), g = AQ_SEG[kind], key = fishKey(f);
+  const cm = c.cm || f.tamCm || 25;
+  const w = Math.round(clamp(34 + cm * 1.6, 52, 140) * (kind === 'anguila' ? 1.1 : 1));
+  const low = kind !== 'pez' || f.grupo === 'fondo' || f.forma === 'escorpora';
+  let inner = '';
+  for (let i = g.cuts.length - 2; i >= 0; i--) inner = `<g class="sl"><use href="#fx-${key}" x="0" y="0" width="200" height="100"${g.cuts.length > 2 ? ` clip-path="url(#aqc-${kind}-${i})"` : ''}/>${inner}</g>`;
+  return `<div class="aqf" data-ci="${c.id}" data-k="${k}" data-kind="${kind}" data-w="${w}" data-zone="${low ? 'low' : 'mid'}" data-rev="${f.forma === 'calamar' ? 1 : 0}" style="width:${w}px;height:${(w * 0.5536).toFixed(1)}px"><svg viewBox="-12 -12 224 124" aria-hidden="true">${inner}</svg></div>`;
+}
+// Escenario: agua del Estrecho, roca con coralina y un erizo, posidonia, anémona, estrella roja, vieira y un ánfora
+// romana medio enterrada (como las de Baelo Claudia) que suelta burbujas. Coordenadas 400 × 300, anclado abajo.
+function aqScene() {
+  let sd = 7;
+  const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+  const r1 = (a, b) => a + rnd() * (b - a);
+  const blade = (x, y, h, lean, wd, fill) => `<path class="aq-bl" style="animation-duration:${r1(4.2, 7).toFixed(1)}s;animation-delay:-${r1(0, 6).toFixed(1)}s" d="M${x} ${y}C${(x + lean * 0.2).toFixed(1)} ${(y - h * 0.35).toFixed(1)} ${(x + lean * 0.6 - wd).toFixed(1)} ${(y - h * 0.7).toFixed(1)} ${(x + lean).toFixed(1)} ${(y - h).toFixed(1)}C${(x + lean + wd * 1.3).toFixed(1)} ${(y - h * 0.97).toFixed(1)} ${(x + lean * 0.6 + wd * 1.3).toFixed(1)} ${(y - h * 0.66).toFixed(1)} ${x + wd} ${y}Z" fill="${fill}"/>`;
+  const clump = (x, y, n, hMin, hMax, fill) => Array.from({ length: n }, (_, k) => blade(+(x + (k - n / 2) * 4.2 + r1(-2, 2)).toFixed(1), y, r1(hMin, hMax), r1(-16, 16), r1(3.6, 4.8), fill)).join('');
+  const star = (cx, cy, R, r) => { let d = ''; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5 + 0.15, rr = k % 2 ? r : R; d += `${k ? 'L' : 'M'}${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr * 0.62).toFixed(1)}`; } return d + 'Z'; };
+  const pebbles = [[30, 272, 6, '#7d7466'], [48, 281, 4, '#9a8f7c'], [150, 286, 5, '#6f6a62'], [232, 276, 4.5, '#8a7f6c'], [262, 288, 6.5, '#746c60'], [372, 274, 5, '#8d8372'], [384, 288, 3.5, '#a39883'], [110, 290, 3.6, '#857b6a']];
+  const tent = Array.from({ length: 16 }, (_, k) => { const a = -Math.PI * (0.08 + 0.84 * k / 15), L = r1(13, 19); const ex = Math.cos(a) * L, ey = Math.sin(a) * L; return `<path d="M0 0 Q${(ex * 0.3 + r1(-3, 3)).toFixed(1)} ${(ey * 0.7).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="url(#aqt)" stroke-width="2.3" stroke-linecap="round" fill="none"/><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="1.5" fill="#c487d6"/>`; }).join('');
+  const urchin = Array.from({ length: 18 }, (_, k) => { const a = Math.PI + k * Math.PI / 17; return `<path d="M0 0L${(Math.cos(a) * 9).toFixed(1)} ${(Math.sin(a) * 9).toFixed(1)}" stroke="#2c2036" stroke-width="1.1"/>`; }).join('');
+  const bubbles = Array.from({ length: 8 }, (_, k) => `<g class="aq-bu" style="animation-duration:${r1(3.6, 5.6).toFixed(1)}s;animation-delay:-${(k * 0.62).toFixed(2)}s"><g class="aq-bw" style="animation-delay:-${r1(0, 2).toFixed(1)}s"><circle cx="354" cy="206" r="${r1(1.4, 3.1).toFixed(1)}" fill="rgba(210,240,255,.16)" stroke="rgba(230,250,255,.7)" stroke-width=".7"/></g></g>`).join('');
+  const snow = Array.from({ length: 16 }, () => `<circle class="aq-sn" style="animation-duration:${r1(9, 16).toFixed(1)}s;animation-delay:-${r1(0, 16).toFixed(1)}s" cx="${r1(10, 390).toFixed(0)}" cy="${r1(40, 200).toFixed(0)}" r="${r1(0.5, 1.2).toFixed(1)}" fill="#e6f6ff"/>`).join('');
+  const school = Array.from({ length: 9 }, (_, k) => `<path transform="translate(${(k * 9 + r1(0, 6)) % 66} ${(r1(2, 18)).toFixed(1)})" d="M0 3C3 0 8 0 11 3C8 6 3 6 0 3ZM0 3L-3 .6L-3 5.4Z"/>`).join('');
+  const PAR = 'preserveAspectRatio="xMidYMax slice" viewBox="0 0 400 300"';
+  return `<svg class="aq-l" ${PAR} aria-hidden="true"><defs>
+      <linearGradient id="aqw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fb0c6"/><stop offset=".3" stop-color="#16809f"/><stop offset=".7" stop-color="#0d5576"/><stop offset="1" stop-color="#083a55"/></linearGradient>
+      <radialGradient id="aqg" cx=".5" cy="0" r=".7"><stop offset="0" stop-color="#bff4ff" stop-opacity=".45"/><stop offset="1" stop-color="#bff4ff" stop-opacity="0"/></radialGradient>
+      <linearGradient id="aqs" gradientUnits="userSpaceOnUse" x1="0" y1="228" x2="0" y2="300"><stop offset="0" stop-color="#d9c79c"/><stop offset=".45" stop-color="#bba06f"/><stop offset="1" stop-color="#7f6745"/></linearGradient>
+      <linearGradient id="aqr" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#6b7f86"/><stop offset=".55" stop-color="#3b4c55"/><stop offset="1" stop-color="#1d2a31"/></linearGradient>
+      <linearGradient id="aqr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f7d68"/><stop offset="1" stop-color="#2b352c"/></linearGradient>
+      <linearGradient id="aqp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a9a52"/><stop offset=".22" stop-color="#5d8f4e"/><stop offset=".7" stop-color="#33704a"/><stop offset="1" stop-color="#1b4632"/></linearGradient>
+      <linearGradient id="aqa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9946a"/><stop offset=".42" stop-color="#b06a43"/><stop offset="1" stop-color="#5e3019"/></linearGradient>
+      <linearGradient id="aqt" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#6a9a62"/><stop offset="1" stop-color="#a7cf8f"/></linearGradient>
+      <radialGradient id="aqst" cx=".45" cy=".4" r=".6"><stop offset="0" stop-color="#f08a5c"/><stop offset="1" stop-color="#b3361d"/></radialGradient>
+    </defs>
+    <rect width="400" height="300" fill="url(#aqw)"/><ellipse cx="200" cy="-10" rx="270" ry="150" fill="url(#aqg)"/>
+    <path d="M0 226C26 204 50 210 68 192C88 172 110 184 128 198C148 214 170 206 192 212L192 300L0 300Z" fill="#0c4766" opacity=".7"/>
+    <path d="M236 216C262 196 290 176 318 182C342 187 352 168 374 174C390 179 398 190 404 196L404 300L236 300Z" fill="#0c4766" opacity=".7"/>
+    <g opacity=".55">${clump(150, 214, 6, 24, 40, '#0f5566')}${clump(300, 206, 5, 20, 34, '#0f5566')}</g>
+  </svg>
+  <div class="aq-rays" aria-hidden="true"><i style="--l:12%;--w:44px;--r:17deg;animation-delay:-1s"></i><i style="--l:34%;--w:70px;--r:20deg;animation-delay:-3.4s"></i><i style="--l:58%;--w:38px;--r:16deg;animation-delay:-5.2s"></i><i style="--l:78%;--w:58px;--r:22deg;animation-delay:-2.1s"></i></div>
+  <div class="aq-school" aria-hidden="true"><svg viewBox="-4 0 80 26" fill="#0a3550">${school}</svg></div>
+  <div class="aq-far"></div>
+  <div class="aq-haze"></div>
+  <svg class="aq-l" ${PAR} aria-hidden="true">
+    ${clump(30, 214, 8, 50, 86, 'url(#aqp)')}
+    <path d="M-8 252C-6 214 20 194 54 192C82 190 106 204 118 222C128 237 126 252 120 262L-8 262Z" fill="url(#aqr)"/>
+    <path d="M18 204C34 194 64 192 84 200" stroke="#a9bcc4" stroke-opacity=".38" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+    <path d="M58 212q9 14 2 30M86 214q-6 12 4 26M30 222q6 10 0 22" stroke="#111c22" stroke-opacity=".55" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <g fill="#c77b8e" opacity=".6"><ellipse cx="40" cy="203" rx="9" ry="3.6"/><ellipse cx="96" cy="210" rx="7" ry="3"/><ellipse cx="72" cy="232" rx="5" ry="2.4"/></g>
+    <g fill="#7f9b5c" opacity=".55"><ellipse cx="62" cy="198" rx="11" ry="3.4"/><ellipse cx="22" cy="214" rx="6" ry="3"/></g>
+    <g transform="translate(108 250)"><circle r="6.5" fill="#251a2f"/>${urchin}<circle cx="-2" cy="-2.4" r="1.8" fill="#5b4a6b" opacity=".6"/></g>
+    <path d="M136 252C138 234 156 224 170 226C186 228 194 240 192 254L136 254Z" fill="url(#aqr2)"/>
+    <path d="M150 232C158 227 172 227 180 231" stroke="#c3cfae" stroke-opacity=".35" stroke-width="1.6" fill="none"/>
+    <g transform="translate(166 229)"><g class="aq-an">${tent}</g><ellipse cx="0" cy="1" rx="7" ry="3" fill="#5e8a56"/></g>
+    ${clump(224, 240, 9, 52, 92, 'url(#aqp)')}
+    <g transform="translate(298 232) rotate(-24)">
+      <path d="M30 -12C34 -26 50 -24 50 -8" stroke="#8d4f2f" stroke-width="4.2" fill="none" stroke-linecap="round"/>
+      <path d="M-64 2C-60 0 -56 -2 -52 -4C-40 -16 -14 -19 8 -19C24 -19 33 -15 39 -9L47 -7L47 7L39 9C33 15 24 19 8 19C-14 19 -40 16 -52 6C-56 4 -60 3 -64 2Z" fill="url(#aqa)"/>
+      <path d="M-24 -17q-5 17 0 34M0 -19q-4 19 0 38M20 -18q-3 18 0 35" stroke="#000" stroke-opacity=".12" stroke-width="1.2" fill="none"/>
+      <path d="M-46 -8C-30 -16 -6 -17 14 -15" stroke="#f6c29d" stroke-opacity=".45" stroke-width="2" stroke-linecap="round" fill="none"/>
+      <rect x="46" y="-6.5" width="11" height="13" rx="2" fill="#a35d39"/><ellipse cx="57.5" cy="0" rx="3.2" ry="7.6" fill="#c27a52"/><ellipse cx="58.4" cy="0" rx="1.8" ry="5.4" fill="#2a1408"/>
+      <g fill="#e9e1cf" opacity=".55"><circle cx="-30" cy="-8" r="1.6"/><circle cx="-18" cy="-12" r="1.1"/><circle cx="6" cy="-14" r="1.4"/><circle cx="-38" cy="-2" r="1"/></g>
+      <path d="M-8 -19c-2 -6 2 -10 0 -15M-4 -19c2 -5 6 -7 5 -12M-12 -18c-4 -4 -3 -9 -6 -12" stroke="#b5485a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+    </g>
+    <path d="M0 238C60 230 110 244 170 238C230 232 262 242 290 244C318 246 342 236 400 234L400 300L0 300Z" fill="url(#aqs)"/>
+    <path d="M0 238C60 230 110 244 170 238C230 232 262 242 290 244C318 246 342 236 400 234" stroke="#fff4d6" stroke-opacity=".3" stroke-width="1.4" fill="none"/>
+    <g stroke-linecap="round" fill="none"><path d="M16 258q14 -4 28 0t28 0M120 262q12 -4 24 0t24 0t24 0M250 266q14 -4 28 0t28 0M330 256q12 -4 24 0t24 0M60 284q14 -4 28 0t28 0M200 290q14 -4 28 0t28 0" stroke="#7a6240" stroke-opacity=".38" stroke-width="1.4"/><path d="M16 256q14 -4 28 0t28 0M120 260q12 -4 24 0t24 0t24 0M250 264q14 -4 28 0t28 0M330 254q12 -4 24 0t24 0" stroke="#fff3d2" stroke-opacity=".22" stroke-width="1"/></g>
+    ${pebbles.map(([x, y, r, col]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${(r * 0.62).toFixed(1)}" fill="${col}"/><ellipse cx="${x - r * 0.25}" cy="${y - r * 0.25}" rx="${(r * 0.45).toFixed(1)}" ry="${(r * 0.2).toFixed(1)}" fill="#fff" opacity=".22"/>`).join('')}
+    <g transform="translate(128 274)"><path d="M-11 3C-13 -7 -6 -13 0 -13C6 -13 13 -7 11 3Z" fill="#efdfc6"/>${[-9, -5.5, -2, 2, 5.5, 9].map((x) => `<path d="M0 3L${x} -10" stroke="#c4a882" stroke-width=".9"/>`).join('')}<path d="M-5 3h10l-2 3h-6Z" fill="#d9c3a2"/></g>
+    <path d="${star(198, 268, 13, 5)}" fill="url(#aqst)" stroke="#8e2a14" stroke-width=".6" stroke-linejoin="round"/>
+    <g fill="#ffc3a1" opacity=".8">${[[198, 262], [190, 268], [206, 268], [194, 273], [203, 273], [198, 268]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".9"/>`).join('')}</g>
+    <path d="M250 254C268 244 300 240 324 244C344 247 356 250 368 256L250 256Z" fill="url(#aqs)"/>
+  </svg>
+  <div class="aq-cau" aria-hidden="true"><svg><defs><pattern id="aqca" width="100" height="70" patternUnits="userSpaceOnUse"><path d="M8 10C20 4 34 8 38 18C42 28 30 34 20 32C10 30 2 20 8 10ZM52 6C66 0 84 6 88 16C92 28 78 34 66 30C54 26 44 14 52 6ZM24 42C38 36 54 42 56 52C58 64 42 68 30 64C18 60 12 48 24 42ZM70 40C82 36 98 42 96 54C94 64 80 66 70 60C60 54 60 44 70 40Z" fill="none" stroke="#fff" stroke-width="1.8"/></pattern></defs><rect width="100%" height="100%" fill="url(#aqca)"/></svg></div>
+  <div class="aq-shl"></div>
+  <div class="aq-near"></div>
+  <svg class="aq-l" ${PAR} aria-hidden="true">
+    <path d="M-4 300L-4 250C16 242 32 252 46 262C58 272 64 288 62 300Z" fill="#14232a"/><path d="M4 252C18 248 30 254 40 262" stroke="#4d6570" stroke-opacity=".5" stroke-width="1.4" fill="none"/>
+    ${clump(384, 300, 5, 70, 118, '#1c4a37')}
+    ${bubbles}
+    <g class="aq-snw">${snow}</g>
+  </svg>
+  <div class="aq-fx"></div>
+  <div class="aq-surf" aria-hidden="true"><svg><defs><pattern id="aqwv" width="60" height="18" patternUnits="userSpaceOnUse"><path d="M0 6Q15 2 30 6T60 6V0H0Z" fill="#fff" fill-opacity=".14"/><path d="M0 6Q15 2 30 6T60 6" stroke="#fff" stroke-opacity=".55" stroke-width="1.2" fill="none"/></pattern></defs><rect width="100%" height="100%" fill="url(#aqwv)"/></svg></div>
+  <div class="aq-glass" aria-hidden="true"></div>`;
+}
+function diarioHero() {
+  const A = aqItems();
+  const mine = catches.filter((c) => (c.who || S.yo) === S.yo);
   const rk = rankOf(mine);
   const name = firstName();
-  return tabHero({
-    cover: lookOf(PROFILE).cover === 'foto' ? 'atardecer' : lookOf(PROFILE).cover,
-    kicker: name ? `El diario de ${esc(name)}` : 'Tu diario',
-    title: pieces ? `${pieces} ${pieces === 1 ? 'pieza' : 'piezas'} · ${nsp} ${nsp === 1 ? 'especie' : 'especies'}` : 'Tu primera captura',
-    sub: big && big.cm ? `La mayor: ${esc((fishById(big.sp) || {}).nombre || '')} de ${big.cm} cm · nivel ${rk.lvl}, ${esc(rk.name)}` : 'Apunta lo que saques y la Pecedex, las insignias y tus estadísticas se rellenan solas.',
-    stats: pieces ? [[days, days === 1 ? 'día de pesca' : 'días de pesca'], [rk.xp, 'XP']] : [],
-    cta: `<button class="th-btn" data-new="1">${ic('plus', 'sm')} Apuntar captura</button>`,
+  const fishH = A.out.map((it, n) => aqFishHTML(it, n % 3 === 2 && it.c.t.slice(0, 10) !== dayKey()));
+  const far = fishH.filter((_, n) => n % 3 === 2 && A.out[n].c.t.slice(0, 10) !== dayKey()).join('');
+  const near = fishH.filter((_, n) => !(n % 3 === 2 && A.out[n].c.t.slice(0, 10) !== dayKey())).join('');
+  const bigF = A.big && A.big.cm ? fishById(A.big.sp) : null;
+  const sub = A.pieces ? [`${A.nsp} ${A.nsp === 1 ? 'especie' : 'especies'}`, bigF ? `la mayor, ${esc(bigF.nombre.toLowerCase())} de ${A.big.cm} cm` : '', A.more > 0 ? `${A.more} más en la nevera` : ''].filter(Boolean).join(' · ') : 'Lo que te lleves a casa nadará aquí.';
+  const scene = aqScene().replace('<div class="aq-far"></div>', `<div class="aq-far">${far}</div>`).replace('<div class="aq-near"></div>', `<div class="aq-near">${near}</div>`);
+  return `<section class="aqh${A.pieces ? '' : ' aq-vacia'}"><div class="aq" role="img" aria-label="${A.pieces ? `Tu pecera: ${A.pieces} ${A.pieces === 1 ? 'pieza' : 'piezas'} que te has llevado a casa` : 'Tu pecera, vacía'}">${scene}
+      <div class="aq-hd"><div class="th-k">${name ? `La pecera de ${esc(name)}` : 'Tu pecera'}</div><div class="aq-t">${A.pieces ? `${A.pieces} ${A.pieces === 1 ? 'pieza' : 'piezas'} a casa` : 'Tu pecera está vacía'}</div><div class="aq-s">${sub}</div></div>
+      <button class="aq-pill" type="button" tabindex="-1"></button></div>
+    <div class="aq-ft"><div class="aq-lv"><div><b>Nivel ${rk.lvl}</b> · ${esc(rk.name)}</div><span class="aq-xp"><i style="transform:scaleX(${clamp(rk.p, 0.02, 1).toFixed(3)})"></i></span><small>${rk.xp} XP${rk.next ? ` · ${rk.left} para ${esc(rk.next)}` : ''}</small></div><button class="th-btn" data-new="1">${ic('plus', 'sm')} Apuntar</button></div></section>`;
+}
+function aqStop() {
+  const E = aqEng;
+  if (!E) return;
+  aqEng = null;
+  cancelAnimationFrame(E.raf); clearTimeout(E.idle);
+  if (E.io) E.io.disconnect();
+  if (E.ro) E.ro.disconnect();
+  E.fish.forEach((p) => aqMem.set(p.id, { x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, want: p.want }));
+}
+function aqStart(root) {
+  aqStop();
+  const box = $('.aq', root);
+  if (!box) return;
+  aqDefs();
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const E = { box, fish: [], food: [], raf: 0, idle: 0, vis: true, t: 0, last: 0, fx: $('.aq-fx', box), pill: $('.aq-pill', box) };
+  aqEng = E;
+  const measure = () => { E.W = box.clientWidth || 343; E.H = box.clientHeight || 300; E.sc = Math.max(E.W / 400, E.H / 300); E.sandY = E.H - (300 - 240) * E.sc; };
+  measure();
+  const zoneY = (p) => { const top = E.H * 0.3, hh = p.h * p.s; if (p.zone === 'low') return [Math.max(top, E.sandY - hh * 0.9 - E.H * 0.07), E.sandY - hh * 0.32]; return p.far ? [top - 10, E.sandY - E.H * 0.22] : [top, E.sandY - hh * 0.5 - E.H * 0.03]; };
+  const xr = (p) => [p.w * p.s * 0.36, E.W - p.w * p.s * 0.36];
+  const pick = (p) => {
+    const [y0, y1] = zoneY(p), [x0, x1] = xr(p);
+    if (Math.random() < (p.zone === 'low' ? 0.45 : 0.16)) { p.tgt = { x: clamp(p.x + (Math.random() - 0.5) * 30, x0, x1), y: clamp(p.y + (Math.random() - 0.5) * 8, y0, y1) }; p.mood = 0.22; p.rest = 1.2 + Math.random() * 3; }
+    else { let x = x0 + Math.random() * (x1 - x0); if (Math.abs(x - p.x) < E.W * 0.25) x = p.x < E.W / 2 ? x1 - Math.random() * E.W * 0.2 : x0 + Math.random() * E.W * 0.2; p.tgt = { x, y: y0 + Math.random() * (y1 - y0) }; p.mood = 0.45 + Math.random() * 0.55; p.rest = 0; }
+  };
+  const shL = $('.aq-shl', box);
+  $$('.aqf', box).forEach((el) => {
+    const w = +el.dataset.w, far = !!el.closest('.aq-far');
+    const p = { el, id: `${el.dataset.ci}:${el.dataset.k}`, ci: el.dataset.ci, w, h: w * 0.5536, far, s: far ? 0.68 : 1, kind: el.dataset.kind, zone: el.dataset.zone, rev: el.dataset.rev === '1', sl: $$('g.sl', el), seg: AQ_SEG[el.dataset.kind], ph: Math.random() * 6.3, bob: Math.random() * 6.3, br: 2 + Math.random() * 7, flee: 0 };
+    p.vmax = (p.zone === 'low' ? 13 : 24 + Math.random() * 16) * (far ? 0.75 : 1);
+    const m = aqMem.get(p.id);
+    if (m) Object.assign(p, m);
+    else { const [y0, y1] = zoneY(p), [x0, x1] = xr(p), n = E.fish.length; p.x = x0 + ((n * 0.618 + Math.random() * 0.2) % 1) * (x1 - x0); p.y = y0 + ((n * 0.382 + 0.15 + Math.random() * 0.15) % 1) * (y1 - y0); p.vx = (Math.random() < 0.5 ? -1 : 1) * p.vmax * 0.5; p.vy = 0; p.want = p.vx < 0 ? 1 : -1; p.face = p.want; }
+    if (!far) { p.sh = document.createElement('i'); p.sh.className = 'aqf-sh'; p.sh.style.width = `${(w * 0.78).toFixed(0)}px`; shL.appendChild(p.sh); }
+    if (!still && state.aqNew && p.id === state.aqNew + ':0') { p.x = E.W * (0.3 + Math.random() * 0.4); p.y = -p.h * 0.6; p.vx = 0; p.vy = 110; p.mode = 'wait'; }
+    E.fish.push(p);
   });
+  state.aqNew = null;
+  const mouth = (p) => p.x - Math.sign(p.face || 1) * (p.rev ? -1 : 1) * 0.384 * p.w * p.s;
+  const bubble = (x, y, big) => { if (E.fx.childElementCount > 26) return; const b = document.createElement('i'); b.className = 'aq-b2' + (big ? ' big' : ''); b.style.left = `${x.toFixed(0)}px`; b.style.top = `${y.toFixed(0)}px`; b.style.setProperty('--dx', `${((Math.random() - 0.5) * 16).toFixed(0)}px`); b.addEventListener('animationend', () => b.remove()); E.fx.appendChild(b); };
+  const splash = (x) => { const r = document.createElement('i'); r.className = 'aq-rip big'; r.style.left = `${x}px`; r.addEventListener('animationend', () => r.remove()); E.fx.appendChild(r); for (let k = 0; k < 9; k++) setTimeout(() => bubble(x + (Math.random() - 0.5) * 30, 14 + Math.random() * 30, k % 3 === 0), k * 50); };
+  const place = (p, dt) => {
+    // Orientación: el dibujo mira a la izquierda (face = 1); el calamar nada con el manto por delante
+    const want = Math.abs(p.vx) > 3 ? (p.vx < 0 ? 1 : -1) * (p.rev ? -1 : 1) : p.want;
+    p.want = want;
+    p.face += clamp(want - p.face, -dt * 3.4, dt * 3.4);
+    const v = Math.hypot(p.vx, p.vy);
+    p.ph += dt * (3.2 + Math.min(2.2, v / p.vmax) * 7);
+    const amp = 0.45 + Math.min(1.3, v / p.vmax) * 0.75;
+    if (p.kind === 'cefa') { const q = Math.max(0, Math.sin(p.ph * 0.45)); p.sl[0].setAttribute('transform', `translate(100 50) scale(${(1 + 0.06 * q).toFixed(3)} ${(1 - 0.05 * q).toFixed(3)}) translate(-100 -50)`); }
+    else p.sl.forEach((g, i) => g.setAttribute('transform', `rotate(${(p.seg.amp[i] * amp * Math.sin(p.ph - i * p.seg.lag)).toFixed(2)} ${i ? p.seg.cuts[i] : 100} 50)`));
+    const sg = p.face >= 0 ? 1 : -1;
+    let tilt = clamp(-Math.atan2(p.vy, Math.abs(p.vx) + 12) * 57.3, -16, 16) * sg * (p.rev ? -1 : 1);
+    if (p.mode === 'enter') tilt = -sg * clamp(p.vy / 2.4, 0, 40);
+    const yb = Math.sin(E.t * 1.4 + p.bob) * (p.zone === 'low' ? 0.7 : 2.2);
+    const fx = Math.abs(p.face) < 0.1 ? 0.1 * sg : p.face;
+    p.el.style.transform = `translate3d(${(p.x - p.w / 2).toFixed(1)}px,${(p.y + yb - p.h / 2).toFixed(1)}px,0) rotate(${tilt.toFixed(1)}deg) scale(${(fx * p.s).toFixed(3)},${p.s})`;
+    if (p.sh) { const near = clamp(1 - (E.sandY - p.y) / (E.H * 0.42), 0, 1); p.sh.style.transform = `translate3d(${(p.x - p.w * 0.39).toFixed(1)}px,${(E.sandY + 4).toFixed(1)}px,0) scale(${(0.55 + near * 0.45).toFixed(2)},1)`; p.sh.style.opacity = (near * 0.5).toFixed(2); }
+  };
+  const upd = (p, dt) => {
+    let tx, ty, spd;
+    if (p.mode === 'wait') { if (!document.querySelector('.unlock.on, .sheet.on')) { p.mode = 'enter'; splash(p.x); } return place(p, dt); }
+    if (p.mode === 'enter') {
+      p.vy += (26 - p.vy) * Math.min(1, dt * 1.6); p.vx *= 0.96; p.y += p.vy * dt;
+      if (p.y > zoneY(p)[0] + 6) { p.mode = null; pick(p); }
+      return place(p, dt);
+    }
+    if (p.food && p.food.gone) p.food = null;
+    if (p.food) { const sgn = p.x > p.food.x ? 1 : -1; tx = p.food.x + sgn * 0.384 * p.w * p.s; ty = p.food.y; spd = p.vmax * 2.1; }
+    else if (p.flee > 0) { p.flee -= dt; tx = p.tgt.x; ty = p.tgt.y; spd = p.vmax * 2.8; }
+    else {
+      if (!p.tgt) pick(p);
+      if (Math.hypot(p.tgt.x - p.x, p.tgt.y - p.y) < 14 && (p.rest -= dt) <= 0) pick(p);
+      tx = p.tgt.x; ty = p.tgt.y; spd = p.vmax * p.mood;
+    }
+    const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1, arrive = Math.min(1, d / 40);
+    const k = Math.min(1, dt * (p.food || p.flee > 0 ? 3 : 1.2));
+    p.vx += (dx / d * spd * arrive - p.vx) * k;
+    p.vy += (dy / d * spd * arrive * 0.6 - p.vy) * k;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const [x0, x1] = xr(p), [y0, y1] = zoneY(p);
+    p.x = clamp(p.x, x0 - 4, x1 + 4); p.y = clamp(p.y, y0 - 8, y1 + 4);
+    if (p.food && Math.hypot(mouth(p) - p.food.x, p.y - p.food.y) < 9) { p.food.gone = true; p.food.el.classList.add('eat'); bubble(p.food.x, p.food.y, false); p.food = null; p.tgt = null; }
+    if ((p.br -= dt) <= 0) { p.br = 4 + Math.random() * 8; if (!p.far) bubble(mouth(p), p.y - 2, false); }
+    place(p, dt);
+  };
+  const feed = (x) => {
+    const r = document.createElement('i'); r.className = 'aq-rip'; r.style.left = `${x}px`; r.addEventListener('animationend', () => r.remove()); E.fx.appendChild(r);
+    const fl = [];
+    for (let k = 0; k < 4; k++) { const el = document.createElement('i'); el.className = 'aq-food'; el.style.setProperty('--rt', `${(Math.random() * 90).toFixed(0)}deg`); E.fx.appendChild(el); fl.push({ el, x: clamp(x + (k - 1.5) * 9 + (Math.random() - 0.5) * 6, 8, E.W - 8), y: 10 + Math.random() * 6, vy: 0, age: 0, seed: Math.random() * 6, gone: false }); }
+    E.food.push(...fl);
+    const hungry = E.fish.filter((p) => !p.far && p.zone === 'mid' && p.mode !== 'enter' && !p.food).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)).slice(0, 4);
+    hungry.forEach((p, k) => { p.food = fl[k % fl.length]; });
+    if (!LS.get('aqFed')) { LS.set('aqFed', 1); hidePill(); }
+    haptic();
+  };
+  const stepFood = (dt) => {
+    E.food = E.food.filter((f) => {
+      if (f.gone) { setTimeout(() => f.el.remove(), 300); return false; }
+      f.age += dt;
+      if (f.y < E.sandY - 2) { f.vy += (15 - f.vy) * Math.min(1, dt * 2); f.y += f.vy * dt; f.x += Math.sin(f.age * 2.2 + f.seed) * 7 * dt; }
+      else if (f.age > 14) { f.gone = true; f.el.classList.add('eat'); }
+      f.el.style.transform = `translate3d(${f.x.toFixed(1)}px,${f.y.toFixed(1)}px,0) rotate(calc(var(--rt) + ${(f.age * 40).toFixed(0)}deg))`;
+      return true;
+    });
+    // Si un pez se queda sin su escama, va a por la que quede más cerca
+    E.fish.forEach((p) => { if (!p.food && p.wantFood !== false && E.food.length && p.zone === 'mid' && !p.far && p.mode !== 'enter') { const f = E.food.filter((x) => !x.gone && x.age < 12).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; if (f && Math.hypot(f.x - p.x, f.y - p.y) < E.W * 0.6) p.food = f; } });
+  };
+  let pillT = 0;
+  const hidePill = () => { E.pill.classList.remove('on'); clearTimeout(pillT); };
+  const showPill = (html, ci, ms) => { E.pill.innerHTML = html; if (ci) E.pill.dataset.catch = ci; else delete E.pill.dataset.catch; E.pill.tabIndex = ci ? 0 : -1; E.pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(hidePill, ms); };
+  box.addEventListener('click', (e) => {
+    if (e.target.closest('.aq-pill')) return;
+    const r = box.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const hit = [...E.fish].sort((a, b) => a.far - b.far).find((p) => Math.abs(x - p.x) < p.w * p.s * 0.46 && Math.abs(y - p.y) < p.h * p.s * 0.42 + 6);
+    if (hit) {
+      const c = catches.find((q) => q.id === hit.ci), f = c && fishById(c.sp);
+      if (c && f) { const di = dayInfo(c.t.slice(0, 10)); showPill(`<span class="aq-pf">${fishSVG(f)}</span><span><b>${esc(f.nombre)}</b>${c.cm ? ` · ${c.cm} cm` : ''}<small>${di.rel || `${di.d} ${di.mes}`} · ${esc(spotById(c.spot).nombre)}</small></span>${ic('chev', 'xs')}`, c.id, 4500); }
+      if (!still) { hit.flee = 0.7; hit.food = null; const [x0, x1] = xr(hit); hit.tgt = { x: clamp(hit.x + (hit.x > x ? 1 : -1) * E.W * 0.35, x0, x1), y: hit.y + (Math.random() - 0.5) * 20 }; hit.rest = 0; hit.mood = 0.6; }
+      haptic(); return;
+    }
+    if (!still && E.fish.length && y < E.sandY) feed(x);
+  });
+  if (still) { E.fish.forEach((p) => place(p, 0)); box.classList.add('still'); return; }
+  E.io = new IntersectionObserver(([en]) => { E.vis = en.isIntersecting; }, { threshold: 0 });
+  E.io.observe(box);
+  E.ro = new ResizeObserver(measure); E.ro.observe(box);
+  if (E.fish.length && !LS.get('aqFed')) setTimeout(() => { if (aqEng === E && !E.pill.classList.contains('on')) showPill(`${gl('sparkle', 'in')}<span>Toca el agua para darles de comer</span>`, null, 5200); }, 2600);
+  const loop = (now) => {
+    E.raf = 0;
+    if (!box.isConnected) { if (aqEng === E) aqStop(); return; }
+    const on = E.vis && !document.hidden && state.tab === 'diario';
+    box.classList.toggle('off', !on);
+    if (!on) { E.last = 0; E.idle = setTimeout(() => { E.raf = requestAnimationFrame(loop); }, 400); return; }
+    const dt = E.last ? Math.min(0.05, (now - E.last) / 1000) : 0.016;
+    E.last = now; E.t += dt;
+    stepFood(dt);
+    E.fish.forEach((p) => upd(p, dt));
+    E.raf = requestAnimationFrame(loop);
+  };
+  E.fish.forEach((p) => place(p, 0));
+  E.raf = requestAnimationFrame(loop);
 }
 // Calendario de actividad (26 semanas), como el de GitHub
 function activityHTML(list) {
@@ -4482,6 +4763,9 @@ function openOnboarding() {
 
 /* ---------- Novedades de esta versión ---------- */
 const NEWS = [
+  ['fish', 'Tu pecera', 'Lo que te llevas a casa nada en el Diario. Toca un pez para ver su captura y toca el agua para darles de comer.'],
+  ['home', 'El Diario, en lo que te llevas', 'Se abre en «A casa», con tu cupo. «Me lo llevo» viene marcado, salvo si no da la talla.'],
+  ['sparkle', 'Peces con más detalle', 'Escamas, aletas con radios y ojos de verdad en toda la Pecedex. La sepia y el choco, rehechos.'],
   ['cal', 'La semana, bien medida', 'Las casillas de «Próximos 7 días» ya marcan qué horas son mejores, con leyenda. Y de hoy solo cuenta lo que queda.'],
   ['shield', 'Más fina y más segura', 'Una veintena de fallos corregidos: la peña, las listas compartidas, el botón Atrás y el mapa sin cobertura.'],
   ['lock', 'Copia completa', 'La copia de seguridad guarda también tus listas, tus marcas, las notas de cada sitio y tu perfil.'],
