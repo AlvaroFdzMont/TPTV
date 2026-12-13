@@ -5,6 +5,12 @@ en el móvil desde el navegador, como una app, y funciona sin cobertura con lo �
 
 ## Qué tiene
 
+**Novedades de la 1.6**: la **pecera**. Lo que te llevas a casa nada en la cabecera del Diario, cada pez con el dibujo
+de su especie y su tamaño, entre posidonia, rocas, una anémona y un ánfora romana. Toca un pez para ver su captura y
+toca el agua para echarles comida; la captura nueva entra con un chapuzón. El Diario se abre en «A casa» con el cupo,
+«Me lo llevo» viene marcado (pasa solo a «Lo solté» si no da la talla o está prohibida) y los dibujos de la Pecedex
+ganan escamas, aletas con radios y ojos de verdad.
+
 **Novedades de la 1.5** (repaso a fondo): «Próximos 7 días» ya gradúa bien las casillas (antes salían todas al
 máximo) y lleva leyenda de colores; de hoy solo cuentan las horas que quedan (la nota del día, el mejor rato, la ficha
 del pesquero, el plan y la Checklist). La copia de seguridad guarda también listas, marcas, notas de cada sitio y perfil.
@@ -113,4 +119,4 @@ Así se abre a pantalla completa, con su icono, como una app más. Pásale el en
 - **Normativa**: resumen orientativo. Manda siempre lo que publique el BOJA/BOE vigente, y en el Parque Natural del
   Estrecho comprueba la zonificación del Decreto 130/2024 antes de pescar en una zona nueva.
 - Cuando cambies algún archivo y lo subas, la app se actualiza sola al abrirla (a veces hace falta abrirla dos veces).
-  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v19` → `tptv-v20`).
+  Si no, sube el número de `CACHE` en `sw.js` (`tptv-v20` → `tptv-v21`).
